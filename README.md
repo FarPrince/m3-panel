@@ -38,6 +38,24 @@ systemctl --user restart plasma-plasmashell  # so Plasma loads new versions
 
 Then add the widgets from the panel's "Add Widgets…" list (search "M3"). `tools/build.sh` makes one `.tar.xz` per widget in `dist/`, and each one installs with `kpackagetool6 -t Plasma/Applet -i <file>`.
 
+## If Plasma won't start
+
+QML errors only ever break the widget they're in, but the KDE modules these widgets use are native code and could, after a bad update, crash plasmashell at login. To get your desktop back, open a terminal (or a text console with Ctrl+Alt+F3) and, from the source folder, run:
+
+```bash
+tools/safe-mode.sh
+```
+
+It moves your m3 widgets out of Plasma's widget folder (into `~/.local/share/m3-panel-safe-mode`). Then start Plasma again:
+
+```bash
+systemctl --user reset-failed plasma-plasmashell; systemctl --user restart plasma-plasmashell
+```
+
+Plasma shows each missing widget as a placeholder and keeps your layout and settings. Once the cause is fixed, `tools/safe-mode.sh --restore` puts the widgets back. The script doesn't change any of Plasma's own files or settings.
+
+Without the source folder, do the same by hand: `mkdir -p ~/.local/share/m3-panel-safe-mode && mv ~/.local/share/plasma/plasmoids/org.m3.* ~/.local/share/m3-panel-safe-mode/`.
+
 ## Notes
 
 - Status icons, keep-awake, media and notifications use Plasma's own private QML modules, the same ones its applets use. A Plasma update can change those. Each status icon loads on its own, so if a module breaks, that icon disappears and the rest stay.

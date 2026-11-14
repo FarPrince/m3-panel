@@ -37,6 +37,8 @@ QtObject {
     readonly property var spatial: [0.38, 1.21, 0.22, 1.0, 1.0, 1.0]
     readonly property var spatialFast: [0.42, 1.67, 0.21, 0.9, 1.0, 1.0]
     readonly property var effects: [0.34, 0.80, 0.34, 1.0, 1.0, 1.0]
+    // How far a pressed control shrinks; one value so every widget feels alike.
+    readonly property real pressScale: 0.92
     readonly property int durFast: 200
     readonly property int durMedium: 350
 

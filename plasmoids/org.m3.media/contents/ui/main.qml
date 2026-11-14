@@ -42,7 +42,10 @@ PlasmoidItem {
     Timer {
         interval: 1000
         repeat: true
-        running: root.playing && root.length > 0
+        // Only while the popup shows the time: the pill's fill works the
+        // position out from the clock, and seeks and track changes report
+        // themselves, so a closed popup needs no D-Bus call every second.
+        running: root.playing && root.length > 0 && root.expanded
         onTriggered: root.player.updatePosition()
     }
     // The pill's fill doesn't jump once a second: between position reports
@@ -120,7 +123,11 @@ PlasmoidItem {
         ? Plasmoid.containment.corona.editMode === true : false
     readonly property bool idle: !hasPlayer
     readonly property bool collapsed: idle && cfg.hideWhenIdle && !editMode
-    Loader { id: raiser; active: root.expanded; source: "Raiser.qml" }
+    // Loaded on the first open and then kept: its task list is filled by the
+    // time the popup next opens, instead of being rebuilt empty each time.
+    property bool raiserWanted: false
+    onExpandedChanged: if (expanded) raiserWanted = true
+    Loader { id: raiser; active: root.raiserWanted; source: "Raiser.qml" }
 
     // Nothing to show in the popup: close it if the player quits while it's open.
     onHasPlayerChanged: if (!hasPlayer) expanded = false
@@ -156,12 +163,12 @@ PlasmoidItem {
 
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                property real acc: 0
+                property WheelSteps steps: WheelSteps {}
                 onWheel: event => {
                     if (!root.hasPlayer) return;
-                    acc += event.angleDelta.y || -event.angleDelta.x;
-                    if (acc >= 120 && root.player.canGoPrevious) { root.player.Previous(); acc = 0; }
-                    else if (acc <= -120 && root.player.canGoNext) { root.player.Next(); acc = 0; }
+                    const n = steps.add(event);
+                    if (n > 0 && root.player.canGoPrevious) root.player.Previous();
+                    else if (n < 0 && root.player.canGoNext) root.player.Next();
                 }
             }
 
@@ -355,7 +362,7 @@ PlasmoidItem {
             // Raise the player's window.
             PopupButton {
                 anchors { top: parent.top; right: parent.right; margins: Kirigami.Units.largeSpacing }
-                visible: root.hasPlayer && raiser.item !== null && raiser.item.canRaise(root.player)
+                visible: root.hasPlayer && raiser.item !== null && (raiser.item.revision, raiser.item.canRaise(root.player))
                 icon: "open_in_new"
                 size: Kirigami.Units.gridUnit * 2
                 tone: "scrim"

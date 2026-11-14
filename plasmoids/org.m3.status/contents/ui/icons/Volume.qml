@@ -25,12 +25,15 @@ IconButton {
         if (m.button === Qt.MiddleButton) { if (sink) sink.muted = !sink.muted; }
         else host.openPopup("volume", "kcm_pulseaudio");
     }
+    // A step per notch; a touchpad has to travel a notch's worth first, so
+    // a swipe doesn't jump the volume to either end.
+    WheelSteps { id: wheelSteps }
     onWheel: w => {
         if (!sink) return;
-        const d = w.angleDelta.y || -w.angleDelta.x;
-        if (!d) return;
-        const step = Math.max(1, host.cfg.volumeStep) * (d > 0 ? 1 : -1);
-        const next = Math.max(0, Math.min(100, Math.round((percent + step) / Math.abs(step)) * Math.abs(step)));
+        const n = wheelSteps.add(w);
+        if (!n) return;
+        const size = Math.max(1, host.cfg.volumeStep), step = size * n;
+        const next = Math.max(0, Math.min(100, Math.round((percent + step) / size) * size));
         sink.volume = Math.round(next / 100 * normal);
         if (next > 0 && sink.muted) sink.muted = false;
     }

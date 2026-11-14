@@ -79,9 +79,9 @@ QtObject {
             if (xhr.readyState !== XMLHttpRequest.DONE) return;
             if (asked !== source.lastUrl) return;
             loading = false;
-            if (xhr.status !== 200) { error = "Weather unavailable"; return; }
-            try { parse(JSON.parse(xhr.responseText)); }
-            catch (e) { error = "Weather data unreadable"; console.warn("m3-panel weather: parse failed:", e); }
+            if (xhr.status !== 200) { error = "Weather unavailable"; retryLater(); return; }
+            try { parse(JSON.parse(xhr.responseText)); failures = 0; }
+            catch (e) { error = "Weather data unreadable"; console.warn("m3-panel weather: parse failed:", e); retryLater(); }
         };
         lastUrl = url;
         xhr.open("GET", url);
@@ -92,13 +92,25 @@ QtObject {
     // A changed place or unit clears the old place's numbers at once (they
     // would be wrong), then asks again; the short wait folds the latitude and
     // longitude changes of one place pick into a single request.
-    function settingsChanged() { current = null; hourly = []; daily = []; error = ""; again.restart(); }
+    function settingsChanged() { retry.stop(); failures = 0; current = null; hourly = []; daily = []; error = ""; again.restart(); }
     onLatitudeChanged: settingsChanged()
     onLongitudeChanged: settingsChanged()
     onImperialChanged: settingsChanged()
     onEnabledChanged: settingsChanged()
 
     property Timer again: Timer { interval: 300; onTriggered: source.refresh() }
+
+    // A failed fetch (the network isn't up yet at login or after a wake)
+    // tries again after 1, 2, 5, then every 10 minutes, rather than leaving
+    // the panel empty until the next half-hourly poll.
+    property int failures: 0
+    function retryLater() {
+        const steps = [1, 2, 5, 10];
+        retry.interval = steps[Math.min(failures, steps.length - 1)] * 60000;
+        failures++;
+        retry.restart();
+    }
+    property Timer retry: Timer { onTriggered: source.refresh() }
     property Timer poll: Timer {
         interval: 30 * 60 * 1000
         running: source.enabled

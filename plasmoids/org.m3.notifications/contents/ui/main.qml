@@ -10,7 +10,6 @@ import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.notificationmanager as NotificationManager
 import org.kde.kirigami as Kirigami
-import org.kde.kcmutils as KCMUtils
 import "common"
 
 PlasmoidItem {
@@ -41,6 +40,10 @@ PlasmoidItem {
                  | NotificationManager.Notifications.CriticalUrgency
     }
     readonly property int unread: history.unreadNotificationsCount
+    // Text sizes follow the desktop's font setting (13 px at the default).
+    readonly property real pt: Kirigami.Theme.defaultFont.pointSize
+    // Loaded on first use, so a missing kcmutils only costs the settings button.
+    Lazy { id: settingsOpener; source: Qt.resolvedUrl("common/OpenSettings.qml") }
 
     NotificationManager.Settings { id: settings; live: true }
     // A tick keeps a timed Do Not Disturb honest when its end passes.
@@ -63,7 +66,27 @@ PlasmoidItem {
         now = new Date();
     }
 
-    onExpandedChanged: () => { if (root.expanded) root.cfg.lastRead = new Date().toISOString(); }
+    // Opening the list marks everything read (the badge clears), but the
+    // dots in the list compare against the time it was last opened before
+    // this, so what arrived since still shows as new while it's open.
+    property date seenBefore: history.lastRead
+    onExpandedChanged: () => {
+        if (!root.expanded) return;
+        seenBefore = history.lastRead;
+        root.cfg.lastRead = new Date().toISOString();
+    }
+
+    // Markup to plain text. Tags first and &amp; last, so "&amp;lt;" stays the
+    // literal text "&lt;" instead of being decoded twice.
+    function plain(s) {
+        return String(s || "")
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<[^>]*>/g, "")
+            .replace(/&nbsp;/g, " ").replace(/&quot;/g, "\"").replace(/&#0*39;|&apos;/g, "'")
+            .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+            .replace(/&#(\d+);/g, (m, n) => Number(n) <= 0x10FFFF ? String.fromCodePoint(Number(n)) : m)
+            .replace(/&amp;/g, "&");
+    }
 
     function ago(date) {
         // Some apps' notifications carry no time.
@@ -156,14 +179,14 @@ PlasmoidItem {
                     Layout.fillWidth: true
                     text: "Notifications"
                     color: M3.textOnSurface
-                    font.pixelSize: 22
+                    font.pointSize: root.pt * 1.7
                     font.weight: Font.DemiBold
                 }
                 IconButton {
                     size: 32
                     icon: "settings"
                     tooltip: "Notification settings"
-                    onClicked: KCMUtils.KCMLauncher.openSystemSettings("kcm_notifications")
+                    onClicked: { const o = settingsOpener.get(); if (o) o.open("kcm_notifications"); }
                 }
                 IconButton {
                     size: 32
@@ -199,7 +222,7 @@ PlasmoidItem {
                         Text {
                             text: "Do Not Disturb"
                             color: root.dnd ? M3.textOnPrimaryContainer : M3.textOnSurface
-                            font.pixelSize: 14
+                            font.pointSize: root.pt * 1.08
                             font.weight: Font.Medium
                         }
                         Text {
@@ -211,7 +234,7 @@ PlasmoidItem {
                                 : "Popups are hidden until you turn it off"
                             color: root.dnd ? M3.textOnPrimaryContainer : M3.textOnSurfaceVariant
                             opacity: 0.8
-                            font.pixelSize: 12
+                            font.pointSize: root.pt * 0.92
                         }
                     }
                     M3Switch {
@@ -241,7 +264,7 @@ PlasmoidItem {
                     id: note
                     required property var model
                     required property int index
-                    readonly property bool unreadItem: (model.updated || model.created) > history.lastRead && model.read !== true
+                    readonly property bool unreadItem: (model.updated || model.created) > root.seenBefore && model.read !== true
                     width: ListView.view.width - 8
                     implicitHeight: body.implicitHeight + 20
                     radius: 16
@@ -278,7 +301,7 @@ PlasmoidItem {
                                     elide: Text.ElideRight
                                     text: note.model.applicationName || ""
                                     color: M3.textOnSurfaceVariant
-                                    font.pixelSize: 11
+                                    font.pointSize: root.pt * 0.85
                                     font.weight: Font.Medium
                                 }
                                 Rectangle {
@@ -289,7 +312,7 @@ PlasmoidItem {
                                 Text {
                                     text: root.ago(note.model.updated || note.model.created)
                                     color: M3.textOnSurfaceVariant
-                                    font.pixelSize: 11
+                                    font.pointSize: root.pt * 0.85
                                 }
                             }
                             Text {
@@ -297,16 +320,16 @@ PlasmoidItem {
                                 elide: Text.ElideRight
                                 text: note.model.summary || ""
                                 color: M3.textOnSurface
-                                font.pixelSize: 14
+                                font.pointSize: root.pt * 1.08
                                 font.weight: Font.DemiBold
                             }
                             Text {
                                 Layout.fillWidth: true
                                 visible: text !== ""
                                 // Bodies may carry markup; show them as plain text.
-                                text: String(note.model.body || "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+                                text: root.plain(note.model.body)
                                 color: M3.textOnSurfaceVariant
-                                font.pixelSize: 13
+                                font.pointSize: root.pt
                                 wrapMode: Text.Wrap
                                 maximumLineCount: 3
                                 elide: Text.ElideRight
@@ -340,7 +363,7 @@ PlasmoidItem {
                         Layout.alignment: Qt.AlignHCenter
                         text: "No notifications"
                         color: M3.textOnSurfaceVariant
-                        font.pixelSize: 14
+                        font.pointSize: root.pt * 1.08
                     }
                 }
             }

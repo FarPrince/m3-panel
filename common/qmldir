@@ -7,3 +7,6 @@ TrayPopups TrayPopups.qml
 PopupButton PopupButton.qml
 WheelScroll WheelScroll.qml
 ScrollThumb ScrollThumb.qml
+WheelSteps WheelSteps.qml
+OpenSettings OpenSettings.qml
+Lazy Lazy.qml

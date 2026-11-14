@@ -7,7 +7,6 @@ import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
-import org.kde.kcmutils as KCMUtils
 import "common"
 
 PlasmoidItem {
@@ -34,10 +33,17 @@ PlasmoidItem {
         return list;
     }
 
-    function openSettings(module) { KCMUtils.KCMLauncher.openSystemSettings(module); }
+    // Both helpers load on first use, so a missing kcmutils or workspace D-Bus
+    // module only costs the click, never the icons on the panel.
+    Lazy { id: settingsOpener; source: Qt.resolvedUrl("common/OpenSettings.qml") }
+    function openSettings(module) { const o = settingsOpener.get(); if (o) o.open(module); }
     // Opens KDE's own tray widget for this icon, or the settings page without one.
-    TrayPopups { id: trayPopups }
-    function openPopup(key, fallbackKcm) { trayPopups.open(key, fallbackKcm); }
+    Lazy { id: trayPopups; source: Qt.resolvedUrl("common/TrayPopups.qml") }
+    function openPopup(key, fallbackKcm) {
+        const t = trayPopups.get();
+        if (t) t.open(key, fallbackKcm);
+        else if (typeof fallbackKcm === "string") openSettings(fallbackKcm);
+    }
 
     // The phone that the popup shows, set when its icon is clicked.
     property string phoneId
@@ -87,6 +93,7 @@ PlasmoidItem {
             spacing: 0
 
             Repeater {
+                id: icons
                 model: root.order
                 Loader {
                     required property string modelData
@@ -102,7 +109,15 @@ PlasmoidItem {
             // Keeps the widget findable on the panel when nothing has anything to say.
             Rectangle {
                 id: dot
-                visible: !pill.row.children.some(c => c !== dot && c.visible)
+                // The Repeater itself counts as a visible child of the row,
+                // so ask it for its icons instead.
+                visible: {
+                    for (let i = 0; i < icons.count; i++) {
+                        const icon = icons.itemAt(i);
+                        if (icon && icon.visible) return false;
+                    }
+                    return true;
+                }
                 width: root.slot * 0.3; height: width; radius: width / 2
                 color: M3.textOnSurfaceVariant
             }

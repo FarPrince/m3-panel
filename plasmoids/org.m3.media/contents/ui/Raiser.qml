@@ -2,11 +2,20 @@
 // Wayland (the player gets no activation token, so KWin ignores it), so this
 // first looks for the player's window in Plasma's task list, by process id
 // and then by desktop file name, and activates it the way the task manager
-// does. Raise is the fallback. Loaded only while the popup is open.
+// does. Raise is the fallback. Loaded when the popup first opens.
 import QtQuick
 import org.kde.taskmanager as TaskManager
 
 Item {
+    // Bumps whenever the window list changes, so a binding that calls
+    // canRaise() can read it and be worked out again.
+    property int revision: 0
+    Connections {
+        target: tasks
+        function onRowsInserted() { revision++; }
+        function onRowsRemoved() { revision++; }
+        function onModelReset() { revision++; }
+    }
     TaskManager.TasksModel {
         id: tasks
         groupMode: TaskManager.TasksModel.GroupDisabled

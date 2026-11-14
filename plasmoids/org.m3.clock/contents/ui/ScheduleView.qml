@@ -45,8 +45,28 @@ ListView {
     WheelScroll { view: view }
     QQC2.ScrollBar.vertical: ScrollThumb {}
 
-    // Called when the popup opens: back to the first day.
-    function scrollToNow() { positionViewAtBeginning(); }
+    // Called when the popup opens. On today, skip past events that have
+    // already ended so the list starts at what's on now or next; if all of
+    // today is over, start at the next day. Scrolling back up still shows them.
+    function scrollToNow() {
+        bottomMargin = 0;
+        positionViewAtBeginning();
+        const first = itemAtIndex(0);
+        if (!first || !store.sameDay(start, store.today)) return;
+        forceLayout();
+        let target = first.nowOffset();
+        if (target < 0) {
+            const next = itemAtIndex(1);
+            if (!next) return;
+            target = next.y;
+        } else {
+            target += first.y;
+        }
+        // A short list can't scroll that far on its own: pad the end so the
+        // target can still reach the top (cleared on the next open).
+        bottomMargin = Math.max(0, target + height - contentHeight);
+        contentY = originY + target;
+    }
 
     delegate: Item {
         id: day
@@ -54,6 +74,18 @@ ListView {
         readonly property bool isToday: view.store.sameDay(modelData.date, view.store.today)
         width: ListView.view.width
         height: Math.max(Kirigami.Units.gridUnit * 2.8, list.height)
+
+        // Where the first event that hasn't ended sits in this day: 0 when
+        // nothing timed has ended yet, -1 when every timed event has.
+        function nowOffset() {
+            const now = view.store.now, events = modelData.events;
+            const timed = e => !e.allDay && e.type !== "todo" && e.type !== "holiday";
+            if (!events.some(e => timed(e) && e.end <= now)) return 0;
+            for (let i = 0; i < events.length; i++) {
+                if (timed(events[i]) && events[i].end > now) return list.y + rows.itemAt(i).y;
+            }
+            return -1;
+        }
 
         Column {
             width: view.gutter
@@ -97,6 +129,7 @@ ListView {
             }
 
             Repeater {
+                id: rows
                 model: day.modelData.events
                 Rectangle {
                     id: row

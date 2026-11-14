@@ -4,9 +4,10 @@
 // change an event. Ported from m3-widgets' PlasmaCalendarBackend and
 // CalendarSource.
 //
-// Each Plasma Calendar object only knows one month grid, so three are kept:
+// Each Plasma Calendar object only knows one month grid, so four are kept:
 // the month the side rail shows, the month after it, and the month the main
-// view starts in (when it differs). Events seen twice are folded into one.
+// view starts in and the one after (when they differ; the schedule reads 30
+// days ahead). Events seen twice are folded into one.
 import QtQuick
 import org.kde.plasma.workspace.calendar as PlasmaCalendar
 
@@ -24,7 +25,9 @@ Item {
     readonly property date now: new Date(Math.floor(clock.getTime() / 60000) * 60000)
     readonly property date today: startOfDay(now)
     property int revision: 0              // bumps whenever events may have changed
-    onTodayChanged: revision++
+    // `today` is a new Date every minute; only a new day counts.
+    property real todayAt: 0
+    onTodayChanged: if (today.getTime() !== todayAt) { todayAt = today.getTime(); revision++; }
     onDemoChanged: revision++
     onPluginsChanged: revision++
 
@@ -60,7 +63,7 @@ Item {
     function collect(day) {
         const seen = {}, out = demo ? demoFor(day) : [];
         // The third month only counts while the view is outside the first two.
-        for (const cal of third.wanted ? [first, second, third] : [first, second]) {
+        for (const cal of [first, second, third, fourth].filter(c => c.wanted)) {
             let list = [];
             try { list = cal.daysModel.eventsForDate(day) || []; } catch (e) { continue; }
             for (const e of list) {
@@ -102,6 +105,7 @@ Item {
 
     PlasmaCalendar.Calendar {
         id: first
+        readonly property bool wanted: true
         days: 7; weeks: 6
         today: store.today
         displayedDate: store.monthOf(store.month, 0)
@@ -109,21 +113,31 @@ Item {
     }
     PlasmaCalendar.Calendar {
         id: second
+        readonly property bool wanted: true
         days: 7; weeks: 6
         today: store.today
         displayedDate: store.monthOf(store.month, 1)
         Component.onCompleted: daysModel.setPluginsManager(manager)
     }
-    // Only needed while the main view sits outside the rail's two months.
+    // Only needed while the main view's months fall outside the rail's two.
+    function railHas(d) {
+        const v = d.getTime();
+        return v === monthOf(month, 0).getTime() || v === monthOf(month, 1).getTime();
+    }
     PlasmaCalendar.Calendar {
         id: third
-        readonly property bool wanted: {
-            const v = store.monthOf(store.viewStart, 0).getTime();
-            return v !== store.monthOf(store.month, 0).getTime() && v !== store.monthOf(store.month, 1).getTime();
-        }
+        readonly property bool wanted: !store.railHas(store.monthOf(store.viewStart, 0))
         days: 7; weeks: 6
         today: store.today
         displayedDate: store.monthOf(store.viewStart, 0)
+        Component.onCompleted: daysModel.setPluginsManager(manager)
+    }
+    PlasmaCalendar.Calendar {
+        id: fourth
+        readonly property bool wanted: !store.railHas(store.monthOf(store.viewStart, 1))
+        days: 7; weeks: 6
+        today: store.today
+        displayedDate: store.monthOf(store.viewStart, 1)
         Component.onCompleted: daysModel.setPluginsManager(manager)
     }
 
@@ -133,6 +147,7 @@ Item {
     Connections { target: first.daysModel; function onAgendaUpdated() { settle.restart(); } }
     Connections { target: second.daysModel; function onAgendaUpdated() { settle.restart(); } }
     Connections { target: third.daysModel; function onAgendaUpdated() { settle.restart(); } }
+    Connections { target: fourth.daysModel; function onAgendaUpdated() { settle.restart(); } }
     Connections { target: manager; function onDataReady() { settle.restart(); } }
     onMonthChanged: settle.restart()
     onViewStartChanged: settle.restart()

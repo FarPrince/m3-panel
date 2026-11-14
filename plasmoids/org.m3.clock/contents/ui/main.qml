@@ -9,7 +9,6 @@ import QtQuick.Controls as QQC2
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.kirigami as Kirigami
-import org.kde.notification
 import org.kde.plasma.plasma5support as P5Support
 import "common"
 
@@ -131,7 +130,8 @@ PlasmoidItem {
         function reset() { end = 0; heldLeft = 0; finished = false; total = root.cfg.timerMinutes * 60000; }
         function done() {
             end = 0; heldLeft = 0; finished = true;
-            ring.sendEvent();
+            const r = ring.get();
+            if (r) { r.text = text(total) + " is up"; r.sendEvent(); }
         }
     }
     // Four ticks a second keep the ring smooth; the pill's text only changes
@@ -145,17 +145,7 @@ PlasmoidItem {
             if (countdown.clock >= countdown.end) countdown.done();
         }
     }
-    // KDE's own timer event: its sound and popup, and the user can change
-    // them under System Settings → Notifications → Timer.
-    Notification {
-        id: ring
-        componentName: "plasma_applet_timer"
-        eventId: "timerFinished"
-        title: "Timer finished"
-        text: countdown.text(countdown.total) + " is up"
-        iconName: "chronometer"
-        urgency: Notification.HighUrgency
-    }
+    Lazy { id: ring; source: Qt.resolvedUrl("TimerRing.qml") }
 
     // ---- panel ----------------------------------------------------------------
 
@@ -187,6 +177,10 @@ PlasmoidItem {
             // While the timer runs the pill fills as it counts down.
             progress: countdown.running || countdown.paused ? 1 - countdown.left / Math.max(1, countdown.total) : -1
             progressColor: Qt.alpha(M3.primary, countdown.running ? 0.24 : 0.14)
+            // The fill already steps four times a second while running; an
+            // easing on top would restart on every step and keep the panel
+            // redrawing every frame for the whole countdown.
+            animateProgress: !countdown.running
 
             // The countdown, ahead of the time while the timer is on.
             Row {

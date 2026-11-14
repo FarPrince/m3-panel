@@ -66,7 +66,7 @@ Item {
         }
     }
 
-    scale: mouse.pressed ? 0.92 : 1
+    scale: mouse.pressed ? M3.pressScale : 1
     Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatialFast } }
 
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }

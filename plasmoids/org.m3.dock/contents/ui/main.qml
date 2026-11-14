@@ -79,9 +79,18 @@ PlasmoidItem {
     // rebuilding between them would make an app that stays blink out and in.
     function queueSync() { if (!syncTimer.running) syncTimer.start(); }
     Timer { id: syncTimer; interval: 40; onTriggered: root.sync() }
+    Timer { id: revTimer; interval: 40; onTriggered: root.rev++ }
     Connections {
         target: tasks
-        function onDataChanged() { root.queueSync(); }
+        // Only roles that decide which entries exist or where they go need a
+        // rebuild; a title or focus change just refreshes the delegates.
+        function onDataChanged(topLeft, bottomRight, roles) {
+            const A = TaskManager.AbstractTasksModel;
+            const structural = [A.IsOnAllVirtualDesktops, A.VirtualDesktops, A.LauncherUrlWithoutIcon, A.LauncherUrl,
+                                A.IsLauncher, A.IsStartup, A.IsWindow, A.AppId, A.AppName, Qt.DisplayRole];
+            if (!roles || roles.length === 0 || roles.some(r => structural.indexOf(r) >= 0)) root.queueSync();
+            else if (!revTimer.running) revTimer.start();
+        }
         function onRowsInserted() { root.queueSync(); }
         function onRowsRemoved() { root.queueSync(); }
         function onRowsMoved() { root.queueSync(); }
@@ -296,18 +305,17 @@ PlasmoidItem {
 
     PlasmaExtras.Menu {
         id: menu
-        property int row: -1
+        property string key               // the entry's stable key; its row can shift while the menu is open
         property string url
         property string appName
         property bool launcher: false
         property int windows: 0
-        property var kids: []
         readonly property bool pinned: root.isPinned(url)
 
         PlasmaExtras.MenuItem {
             text: menu.launcher ? "Open " + menu.appName : "New window"
             icon: "list-add"
-            onClicked: tasks.requestNewInstance(tasks.makeModelIndex(menu.row))
+            onClicked: { const e = root.entryFor(menu.key); if (e) tasks.requestNewInstance(tasks.makeModelIndex(e.row)); }
         }
         PlasmaExtras.MenuItem {
             visible: menu.url !== ""
@@ -321,14 +329,27 @@ PlasmoidItem {
             text: menu.windows > 1 ? "Close all " + menu.windows + " windows" : "Close window"
             icon: "window-close"
             // Only the windows on this desktop, the ones the dots count.
-            onClicked: { for (const k of menu.kids) tasks.requestClose(root.kidIndex(menu.row, k)); }
+            onClicked: { const e = root.entryFor(menu.key); if (e) for (const k of e.kids) tasks.requestClose(root.kidIndex(e.row, k)); }
         }
         PlasmaExtras.MenuItem {
             visible: menu.windows > 0
             text: "Force close"
             icon: "process-stop"
-            onClicked: root.forceClose(menu.row)
+            onClicked: { const e = root.entryFor(menu.key); if (e) root.forceClose(e.row); }
         }
+    }
+
+    // The current row and windows of the dock entry with this key, after any
+    // pending rebuild, or null once it has gone. The menu acts through this,
+    // so a window opening or closing while it is open can't make it act on
+    // another app.
+    function entryFor(key) {
+        if (syncTimer.running) { syncTimer.stop(); sync(); }
+        for (let i = 0; i < order.count; i++) {
+            const e = order.get(i);
+            if (e.key === key) return e.row >= 0 && e.row < tasks.count ? { row: e.row, kids: kidList(e.kids) } : null;
+        }
+        return null;
     }
 
     // Kills the app's processes outright (SIGKILL), for when it no longer
@@ -523,7 +544,7 @@ PlasmoidItem {
                             }
                         }
 
-                        scale: mouse.pressed && root.dragRow < 0 ? 0.88 : 1
+                        scale: mouse.pressed && root.dragRow < 0 ? M3.pressScale : 1
                         Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatialFast } }
                     }
 
@@ -559,21 +580,23 @@ PlasmoidItem {
                             if (m.button === Qt.MiddleButton) {
                                 tasks.requestNewInstance(task.idx);
                             } else if (m.button === Qt.RightButton) {
-                                menu.row = task.row;
+                                menu.key = task.key;
                                 menu.url = task.url;
                                 menu.appName = task.appName;
                                 menu.launcher = task.launcher;
                                 menu.windows = task.windows;
-                                menu.kids = task.kidList;
                                 menu.visualParent = task;
                                 menu.openRelative();
                             } else {
                                 root.activate(task.row, task.kidList);
                             }
                         }
+                        // One window per notch; a touchpad has to travel a
+                        // notch's worth, so it can't flick through them all.
+                        WheelSteps { id: wheelSteps }
                         onWheel: w => {
-                            const d = w.angleDelta.y || -w.angleDelta.x;
-                            if (task.windows > 0 && Math.abs(d) >= 60) root.cycle(task.row, task.kidList, d < 0 ? 1 : -1);
+                            const n = wheelSteps.add(w);
+                            if (task.windows > 0 && n !== 0) root.cycle(task.row, task.kidList, n < 0 ? 1 : -1);
                         }
                     }
 

@@ -47,11 +47,10 @@ ColumnLayout {
     // follows, and its heading names the month, so the grid needs none).
     WheelHandler {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        property real acc: 0
+        property WheelSteps steps: WheelSteps {}
         onWheel: event => {
-            acc += event.angleDelta.y || -event.angleDelta.x;
-            if (acc >= 120) { grid.monthStep(-1); acc = 0; }
-            else if (acc <= -120) { grid.monthStep(1); acc = 0; }
+            const n = steps.add(event);
+            if (n) grid.monthStep(-n);
         }
     }
 

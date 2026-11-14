@@ -52,7 +52,7 @@ Item {
             .replace(/<[^>]+>/g, "")
             .replace(/&nbsp;/g, " ").replace(/&quot;/g, "\"").replace(/&#0*39;|&apos;/g, "'")
             .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-            .replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(Number(n)))
+            .replace(/&#(\d+);/g, (m, n) => Number(n) <= 0x10FFFF ? String.fromCodePoint(Number(n)) : m)
             .replace(/&amp;/g, "&")
             .replace(/\n{3,}/g, "\n\n").trim();
     }
@@ -60,21 +60,35 @@ Item {
     KDEConnect.NotificationsModel { id: notes; deviceId: panel.deviceId }
     // Leaves out empty notifications (group summaries) and repeats of one
     // already listed: phones often post the same message more than once.
+    // The first row of each message is worked out in one pass whenever the
+    // list changes, so filtering stays linear however many there are.
+    property var keepRows: ({})
+    function rebuildFirstRows() {
+        const title = KItemModels.KRoleNames.role("title"), text = KItemModels.KRoleNames.role("notitext"),
+              app = KItemModels.KRoleNames.role("appName");
+        const first = {}, keep = {};
+        for (let r = 0; r < notes.rowCount(); r++) {
+            const at = notes.index(r, 0), t = notes.data(at, title), x = notes.data(at, text);
+            if (!t && !x) continue;
+            const k = notes.data(at, app) + "\u0001" + t + "\u0001" + x;
+            if (!(k in first)) { first[k] = r; keep[r] = true; }
+        }
+        keepRows = keep;
+        shown.invalidateFilter();
+    }
     KItemModels.KSortFilterProxyModel {
         id: shown
         sourceModel: notes
-        filterRowCallback: (row, parent) => {
-            const title = KItemModels.KRoleNames.role("title"), text = KItemModels.KRoleNames.role("notitext"),
-                  app = KItemModels.KRoleNames.role("appName");
-            const at = r => notes.index(r, 0, parent);
-            const key = r => notes.data(at(r), app) + "\u0001" + notes.data(at(r), title) + "\u0001" + notes.data(at(r), text);
-            if (!notes.data(at(row), title) && !notes.data(at(row), text)) return false;
-            const k = key(row);
-            for (let r = 0; r < row; r++) if (key(r) === k) return false;
-            return true;
-        }
+        filterRowCallback: (row, parent) => panel.keepRows[row] === true
     }
-    Connections { target: notes; function onRowsRemoved() { shown.invalidateFilter(); } }
+    Timer { id: refilter; interval: 0; onTriggered: panel.rebuildFirstRows() }
+    Connections {
+        target: notes
+        function onRowsInserted() { refilter.restart(); }
+        function onRowsRemoved() { refilter.restart(); }
+        function onModelReset() { refilter.restart(); }
+        function onDataChanged() { refilter.restart(); }
+    }
 
     DropArea {
         id: drop

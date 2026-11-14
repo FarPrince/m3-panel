@@ -1,6 +1,6 @@
 # Build: packaging/build-rpm.sh  (the RPM lands in rpmbuild/, which git ignores)
 Name:           m3-panel
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Material 3 Expressive panel widgets for KDE Plasma
 
@@ -18,6 +18,13 @@ Requires:       libplasma
 Requires:       plasma5support
 Requires:       kf6-kirigami
 Requires:       kf6-kcmutils
+# Keep Awake reads the battery through powerdevil's QML module.
+Requires:       powerdevil
+# Optional parts: the volume icon, the phone icon and panel, and the
+# clock's timer sound each load only when these are installed.
+Recommends:     plasma-pa
+Recommends:     kde-connect
+Recommends:     kf6-knotifications
 # Each status icon loads on its own, so these only take away their own icon.
 Recommends:     plasma-pa
 Recommends:     plasma-nm
@@ -61,6 +68,10 @@ done
 %{_datadir}/plasma/plasmoids/org.m3.*/
 
 %changelog
+* Sat Nov 14 2026 FarPrince - 0.2.0-1
+- Weather widget; reworked clock, media and status popups
+- Performance and reliability fixes; tools/safe-mode.sh recovery
+
 * Sat Nov 14 2026 FarPrince - 0.1.0-1
 - First release: dock, clock, status icons, launcher button, media,
   keep-awake and notifications

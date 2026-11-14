@@ -66,7 +66,7 @@ PlasmoidItem {
             }
 
             // Square-ish on press, round at rest: M3 Expressive's shape morph.
-            scale: mouse.pressed ? 0.9 : 1
+            scale: mouse.pressed ? M3.pressScale : 1
             Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatialFast } }
             Behavior on radius { NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatialFast } }
             states: State { when: mouse.pressed; PropertyChanges { button.radius: button.width * 0.3 } }
