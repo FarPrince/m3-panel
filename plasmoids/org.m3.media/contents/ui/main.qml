@@ -1,12 +1,15 @@
 // M3 Expressive now-playing pill for a Plasma panel, after caelestia's bar
-// media: round album art, the title, and play/pause. Scroll skips tracks;
-// clicking the art or title opens KDE's Media Player widget.
+// media: round album art, the title, and play/pause. The pill fills with a
+// tonal accent as the track plays. Scroll skips tracks; clicking opens a
+// popup like the m3-widgets "cover" media player.
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.private.mpris as Mpris
 import org.kde.kirigami as Kirigami
+import org.kde.ksvg as KSvg
 import "common"
 
 PlasmoidItem {
@@ -14,7 +17,7 @@ PlasmoidItem {
 
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     readonly property var cfg: Plasmoid.configuration
-    preferredRepresentation: fullRepresentation
+    preferredRepresentation: compactRepresentation
 
     readonly property real thickness: Plasmoid.formFactor === PlasmaCore.Types.Planar
         ? Kirigami.Units.gridUnit * 2.2 : vertical ? width : height
@@ -27,6 +30,62 @@ PlasmoidItem {
     readonly property bool playing: hasPlayer && player.playbackStatus === Mpris.PlaybackStatus.Playing
     readonly property string title: hasPlayer ? player.track || player.identity || "" : ""
     readonly property string artist: hasPlayer ? player.artist || "" : ""
+
+    // ---- position -------------------------------------------------------------
+    // MPRIS only reports the position on seeks and state changes; Plasma's
+    // container works out the current one when asked. Once a second is enough:
+    // the pill's fill moves a pixel or so per second, and the popup's times
+    // show whole seconds.
+    readonly property real length: hasPlayer ? player.length || 0 : 0        // µs
+    readonly property real position: hasPlayer ? player.position || 0 : 0    // µs
+    readonly property real progress: length > 0 ? Math.max(0, Math.min(1, position / length)) : 0
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.playing && root.length > 0
+        onTriggered: root.player.updatePosition()
+    }
+    // The pill's fill doesn't jump once a second: between position reports
+    // it is worked out from the clock, and it ticks as often as the fill's
+    // edge moves a quarter pixel (about seven times a second for a song).
+    // That is as smooth as the panel can show, without the every-frame
+    // redraws a running animation would cost plasmashell.
+    readonly property real rate: hasPlayer && player.rate > 0 ? player.rate : 1
+    property real fillSpan: 200          // pixels the fill travels, set by the pill
+    property real glide: progress
+    property real syncedAt: 0
+    property real syncedProgress: 0
+    function resync() {
+        syncedAt = Date.now(); syncedProgress = progress;
+        // A report within a pixel of the estimate just becomes the new base
+        // (the next tick picks it up); only a seek or new track jumps now.
+        if (!playing || Math.abs(progress - glide) * fillSpan >= 1.5) glide = progress;
+    }
+    onProgressChanged: resync()
+    onPlayingChanged: resync()
+    onRateChanged: resync()
+    Timer {
+        // A quarter pixel per tick, but never faster than 24 fps (the same slow
+        // clock material-3-expressive-qt uses for its travelling wave).
+        interval: Math.max(42, Math.min(1000, root.length / 1000 / root.rate / Math.max(1, root.fillSpan) / 4))
+        repeat: true
+        running: root.playing && root.length > 0 && root.cfg.showProgress && !root.collapsed
+        onTriggered: root.glide = Math.min(1, root.syncedProgress + (Date.now() - root.syncedAt) * 1000 * root.rate / root.length)
+    }
+    function clockTime(us) {
+        const s = Math.max(0, Math.floor(us / 1e6)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+        const two = n => (n < 10 ? "0" : "") + n;
+        return (h > 0 ? h + ":" + two(m) : m) + ":" + two(s % 60);
+    }
+    function seekTo(fraction) {
+        if (hasPlayer && player.canSeek && length > 0)
+            player.position = Math.round(fraction * length);
+    }
+    function cycleLoop() {
+        const s = player.loopStatus;
+        player.loopStatus = s === Mpris.LoopStatus.None ? Mpris.LoopStatus.Playlist
+            : s === Mpris.LoopStatus.Playlist ? Mpris.LoopStatus.Track : Mpris.LoopStatus.None;
+    }
 
     // ---- song change animation ----------------------------------------------------
     // The label shows shownTitle/shownArtist, which follow the player one step
@@ -61,18 +120,17 @@ PlasmoidItem {
         ? Plasmoid.containment.corona.editMode === true : false
     readonly property bool idle: !hasPlayer
     readonly property bool collapsed: idle && cfg.hideWhenIdle && !editMode
+    Loader { id: raiser; active: root.expanded; source: "Raiser.qml" }
 
-    // Clicking opens KDE's Media Player widget from the tray; without one,
-    // it raises the player's window.
-    TrayPopups { id: trayPopups }
-    function openPopup() {
-        trayPopups.open("media", () => { if (root.hasPlayer && root.player.canRaise) root.player.Raise(); });
-    }
+    // Nothing to show in the popup: close it if the player quits while it's open.
+    onHasPlayerChanged: if (!hasPlayer) expanded = false
 
     toolTipMainText: hasPlayer ? title : "No media playing"
     toolTipSubText: hasPlayer ? [artist, player.album].filter(s => s).join(" — ") : ""
 
-    fullRepresentation: Item {
+    // ---- panel ----------------------------------------------------------------
+
+    compactRepresentation: Item {
         implicitWidth: root.collapsed ? 0 : pill.implicitWidth
         implicitHeight: root.collapsed ? 0 : pill.implicitHeight
         Layout.preferredWidth: root.vertical ? -1 : implicitWidth
@@ -89,6 +147,12 @@ PlasmoidItem {
             thickness: root.slot + 8
             padding: 4
             spacing: 6
+            color: root.expanded ? M3.containerHigh : M3.container
+            Behavior on color { ColorAnimation { duration: M3.durFast } }
+            progress: root.cfg.showProgress && root.length > 0 ? root.glide : -1
+            animateProgress: !root.playing
+            Binding { target: root; property: "fillSpan"; value: Math.max(1, (root.vertical ? pill.height - pill.width : pill.width - pill.height)) }
+            progressColor: Qt.alpha(M3.primary, root.playing ? 0.24 : 0.14)
 
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -101,7 +165,7 @@ PlasmoidItem {
                 }
             }
 
-            // Album art, round, turning slowly while music plays.
+            // Album art, round and still.
             Item {
                 width: root.slot
                 height: root.slot
@@ -110,7 +174,7 @@ PlasmoidItem {
                     anchors.fill: parent
                     z: 1
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.openPopup()
+                    onClicked: root.expanded = !root.expanded
                 }
                 Rectangle {
                     anchors.fill: parent
@@ -124,7 +188,6 @@ PlasmoidItem {
                     }
                 }
                 Kirigami.ShadowedImage {
-                    id: art
                     anchors.fill: parent
                     radius: width / 2
                     source: root.hasPlayer ? root.player.artUrl || "" : ""
@@ -134,11 +197,6 @@ PlasmoidItem {
                     opacity: status === Image.Ready ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: 300 } }
                     color: "transparent"
-                    RotationAnimator on rotation {
-                        from: 0; to: 360; duration: 20000
-                        loops: Animation.Infinite
-                        running: root.playing && art.visible
-                    }
                 }
             }
 
@@ -153,7 +211,7 @@ PlasmoidItem {
                 acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                 onClicked: m => {
                     if (m.button === Qt.MiddleButton) root.player.PlayPause();
-                    else root.openPopup();
+                    else root.expanded = !root.expanded;
                 }
                 Text {
                     id: label
@@ -197,6 +255,196 @@ PlasmoidItem {
                 icon: "skip_next"
                 enabled: root.hasPlayer && root.player.canGoNext
                 onClicked: root.player.Next()
+            }
+        }
+    }
+
+    // ---- popup: the m3-widgets cover player -----------------------------------
+
+    fullRepresentation: Item {
+        id: full
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 20
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 25
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 16
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 20
+
+        readonly property real pt: Kirigami.Theme.defaultFont.pointSize
+
+        // The art is a card inside the theme's frame, like the content of
+        // the other popups, so the frame's own edge shows round it. Its
+        // corners take the frame's own radius (the size of the theme's corner
+        // piece), so the two curves match whatever the Plasma theme is.
+        KSvg.Svg { id: frameSvg; imagePath: "dialogs/background" }
+        readonly property real corner: Math.max(0, frameSvg.elementSize("topleft").width)
+
+        ColumnLayout {
+            anchors.centerIn: parent
+            visible: !root.hasPlayer
+            MIcon { Layout.alignment: Qt.AlignHCenter; name: "music_off"; size: Kirigami.Units.gridUnit * 2.5; color: M3.textOnSurfaceVariant }
+            Text { Layout.alignment: Qt.AlignHCenter; text: "Nothing playing"; color: M3.textOnSurfaceVariant; font.pointSize: full.pt * 1.1 }
+        }
+
+        Item {
+            id: cover
+            anchors.fill: parent
+            visible: root.hasPlayer
+
+            // The art (or, until it's in, a tonal block with a note), faded out
+            // towards the bottom through its own alpha, so the text below sits
+            // on the popup's real background, not on a grey stand-in.
+            Item {
+                id: bleed
+                anchors.fill: parent
+                Item {
+                    id: artSource
+                    anchors.fill: parent
+                    visible: false
+                    layer.enabled: true
+                    Rectangle {
+                        anchors.fill: parent
+                        color: M3.primaryContainer
+                        opacity: art.status === Image.Ready ? 0 : 1
+                        Behavior on opacity { NumberAnimation { duration: M3.durMedium } }
+                        MIcon {
+                            anchors.centerIn: parent
+                            anchors.verticalCenterOffset: -parent.height * 0.22
+                            name: "music_note"
+                            size: Math.min(parent.width * 0.3, Kirigami.Units.gridUnit * 5)
+                            color: M3.textOnPrimaryContainer
+                        }
+                    }
+                    Image {
+                        id: art
+                        anchors.fill: parent
+                        source: root.hasPlayer ? root.player.artUrl || "" : ""
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        sourceSize: Qt.size(Math.max(512, width), Math.max(512, height))
+                        opacity: status === Image.Ready ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: M3.durMedium } }
+                    }
+                }
+                // Rounded like the popup, and fading out from just above the title.
+                Rectangle {
+                    id: artMask
+                    anchors.fill: parent
+                    radius: full.corner
+                    visible: false
+                    layer.enabled: true
+                    gradient: Gradient {
+                        GradientStop { position: 0.3; color: "white" }
+                        GradientStop { position: 0.62; color: Qt.rgba(1, 1, 1, 0.25) }
+                        GradientStop { position: 0.85; color: "transparent" }
+                    }
+                }
+                MultiEffect {
+                    anchors.fill: parent
+                    source: artSource
+                    maskEnabled: true
+                    maskSource: artMask
+                    // MultiEffect starts the soft edge `spread` below the
+                    // threshold: at 0 that range lies below every mask value,
+                    // so nothing was masked and the corners stayed square.
+                    // 0.5 with a spread of 1 maps the mask's alpha 0..1 onto
+                    // a smooth 0..1, keeping both the round corners and the fade.
+                    maskThresholdMin: 0.5
+                    maskSpreadAtMin: 1.0
+                }
+            }
+
+            // Raise the player's window.
+            PopupButton {
+                anchors { top: parent.top; right: parent.right; margins: Kirigami.Units.largeSpacing }
+                visible: root.hasPlayer && raiser.item !== null && raiser.item.canRaise(root.player)
+                icon: "open_in_new"
+                size: Kirigami.Units.gridUnit * 2
+                tone: "scrim"
+                tooltip: "Open " + (root.hasPlayer ? root.player.identity : "player")
+                onClicked: { raiser.item.raise(root.player); root.expanded = false; }
+            }
+
+            ColumnLayout {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Kirigami.Units.gridUnit }
+                spacing: Kirigami.Units.smallSpacing
+
+                Text {
+                    Layout.fillWidth: true
+                    text: root.title
+                    color: M3.textOnSurface
+                    font.pointSize: full.pt * 1.5
+                    font.weight: Font.Bold
+                    elide: Text.ElideRight
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: [root.artist, root.hasPlayer ? root.player.album : ""].filter(s => s).join(" — ")
+                    color: M3.textOnSurfaceVariant
+                    font.pointSize: full.pt
+                    elide: Text.ElideRight
+                }
+                WavyProgress {
+                    Layout.fillWidth: true
+                    Layout.topMargin: Kirigami.Units.smallSpacing
+                    visible: root.length > 0
+                    value: root.progress
+                    animate: root.playing
+                    advance: root.length > 0 ? root.rate * 1e6 / root.length : 0
+                    seekable: root.hasPlayer && root.player.canSeek
+                    onSeek: f => root.seekTo(f)
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: root.length > 0
+                    Text { text: root.clockTime(root.position); color: M3.textOnSurfaceVariant; font.pointSize: full.pt * 0.85; font.features: { "tnum": 1 } }
+                    Item { Layout.fillWidth: true }
+                    Text { text: root.clockTime(root.length); color: M3.textOnSurfaceVariant; font.pointSize: full.pt * 0.85; font.features: { "tnum": 1 } }
+                }
+
+                // Shuffle, previous, play, next, repeat.
+                RowLayout {
+                    id: controls
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: Kirigami.Units.smallSpacing
+                    spacing: Kirigami.Units.largeSpacing
+                    readonly property real side: Kirigami.Units.gridUnit * 2.6
+                    readonly property real play: Kirigami.Units.gridUnit * 3.2
+
+                    PopupButton {
+                        visible: root.hasPlayer && root.player.shuffle !== Mpris.ShuffleStatus.Unknown
+                        icon: "shuffle"
+                        size: controls.side * 0.85
+                        tone: root.hasPlayer && root.player.shuffle === Mpris.ShuffleStatus.On ? "tonal" : "plain"
+                        tooltip: "Shuffle"
+                        onClicked: root.player.shuffle = root.player.shuffle === Mpris.ShuffleStatus.On ? Mpris.ShuffleStatus.Off : Mpris.ShuffleStatus.On
+                    }
+                    PopupButton {
+                        icon: "skip_previous"; size: controls.side; tone: "tonal"
+                        enabled: root.hasPlayer && root.player.canGoPrevious
+                        onClicked: root.player.Previous()
+                    }
+                    // A circle while paused; widens into a rounded rectangle while playing.
+                    PopupButton {
+                        icon: root.playing ? "pause" : "play_arrow"
+                        size: controls.play
+                        wide: root.playing ? controls.play * 1.5 : controls.play
+                        tone: "filled"
+                        enabled: root.hasPlayer && (root.player.canPlay || root.player.canPause)
+                        onClicked: root.player.PlayPause()
+                    }
+                    PopupButton {
+                        icon: "skip_next"; size: controls.side; tone: "tonal"
+                        enabled: root.hasPlayer && root.player.canGoNext
+                        onClicked: root.player.Next()
+                    }
+                    PopupButton {
+                        visible: root.hasPlayer && root.player.loopStatus !== Mpris.LoopStatus.Unknown
+                        icon: root.hasPlayer && root.player.loopStatus === Mpris.LoopStatus.Track ? "repeat_one" : "repeat"
+                        size: controls.side * 0.85
+                        tone: root.hasPlayer && root.player.loopStatus !== Mpris.LoopStatus.None ? "tonal" : "plain"
+                        tooltip: "Repeat"
+                        onClicked: root.cycleLoop()
+                    }
+                }
             }
         }
     }

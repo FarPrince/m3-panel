@@ -4,9 +4,9 @@ Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Material 3 Expressive panel widgets for KDE Plasma
 
-# Widget code: personal use, no licence granted. Bundled fonts: Roboto Flex
-# (OFL-1.1) and Material Icons Round (Apache-2.0).
-License:        LicenseRef-Proprietary AND OFL-1.1 AND Apache-2.0
+# Widget code: personal use, no licence granted. Bundled font: Material
+# Icons Round (Apache-2.0).
+License:        LicenseRef-Proprietary AND Apache-2.0
 URL:            https://github.com/FarPrince/m3-panel
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
@@ -57,7 +57,7 @@ done
 
 %files
 %doc README.md
-%license common/RobotoFlex-OFL.txt common/MaterialIcons-LICENSE.txt
+%license common/MaterialIcons-LICENSE.txt
 %{_datadir}/plasma/plasmoids/org.m3.*/
 
 %changelog

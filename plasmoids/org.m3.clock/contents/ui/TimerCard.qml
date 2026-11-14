@@ -1,0 +1,136 @@
+// The side rail's countdown: a ring that empties as time runs out, with the
+// time left inside it, preset lengths while it's idle, and start/pause,
+// +1 min and reset. The timer itself lives in main.qml so it keeps running
+// while the popup is closed.
+import QtQuick
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import "common"
+
+Rectangle {
+    id: card
+
+    required property var timer     // main.qml's timer state and functions
+    readonly property real pt: Kirigami.Theme.defaultFont.pointSize
+    readonly property bool idle: !timer.running && !timer.paused
+
+    implicitHeight: body.implicitHeight + Kirigami.Units.largeSpacing * 2
+    radius: Kirigami.Units.gridUnit
+    color: M3.container
+
+    RowLayout {
+        id: body
+        anchors.fill: parent
+        anchors.margins: Kirigami.Units.largeSpacing
+        spacing: Kirigami.Units.largeSpacing
+
+        Item {
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 4.2
+            Layout.preferredHeight: Layout.preferredWidth
+
+            // Repaints once a second while it runs, and only while it shows.
+            Canvas {
+                id: ring
+                anchors.fill: parent
+                readonly property real fraction: card.timer.total > 0 ? card.timer.left / card.timer.total : 0
+                readonly property color fg: card.timer.finished ? M3.error : M3.primary
+                readonly property color bg: Qt.alpha(M3.textOnSurface, 0.12)
+                onFractionChanged: requestPaint()
+                onFgChanged: requestPaint()
+                onWidthChanged: requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d"), r = width / 2 - 4, c = width / 2;
+                    ctx.reset();
+                    ctx.lineWidth = 6;
+                    ctx.lineCap = "round";
+                    ctx.strokeStyle = bg;
+                    ctx.beginPath(); ctx.arc(c, c, r, 0, Math.PI * 2); ctx.stroke();
+                    if (fraction > 0.002) {
+                        ctx.strokeStyle = fg;
+                        ctx.beginPath(); ctx.arc(c, c, r, -Math.PI / 2, -Math.PI / 2 + fraction * Math.PI * 2); ctx.stroke();
+                    }
+                }
+            }
+            Text {
+                anchors.centerIn: parent
+                text: card.timer.finished ? "Done" : card.timer.text(card.idle ? card.timer.total : card.timer.left)
+                color: card.timer.finished ? M3.error : M3.textOnSurface
+                font.family: Kirigami.Theme.defaultFont.family
+                font.pointSize: card.pt * (text.length > 5 ? 1.05 : 1.35)
+                font.weight: Font.Bold
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+
+            Text {
+                text: "Timer"
+                color: M3.primary
+                font.pointSize: card.pt * 0.85
+                font.weight: Font.DemiBold
+            }
+
+            // Lengths to pick while idle, sharing one line; once started, +1 min instead.
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 3
+                visible: card.idle
+                Repeater {
+                    model: [1, 5, 10, 25]
+                    Rectangle {
+                        id: chip
+                        required property int modelData
+                        readonly property bool on: card.timer.total === modelData * 60000
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        height: Kirigami.Units.gridUnit * 1.4
+                        radius: height / 2
+                        color: on ? M3.primaryContainer : chipArea.containsMouse ? M3.hover : "transparent"
+                        border.width: on ? 0 : 1
+                        border.color: Qt.alpha(M3.textOnSurface, 0.2)
+                        Text {
+                            id: chipText
+                            anchors.centerIn: parent
+                            text: chip.modelData + "m"
+                            color: chip.on ? M3.textOnPrimaryContainer : M3.textOnSurfaceVariant
+                            font.pointSize: card.pt * 0.8
+                            font.weight: Font.Medium
+                        }
+                        MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: card.timer.set(chip.modelData) }
+                    }
+                }
+            }
+
+            RowLayout {
+                spacing: 4
+                PopupButton {
+                    tone: "filled"
+                    icon: card.timer.running ? "pause" : "play_arrow"
+                    size: Kirigami.Units.gridUnit * 1.9
+                    wide: size * 1.5
+                    tooltip: card.timer.running ? "Pause" : card.timer.paused ? "Resume" : "Start"
+                    enabled: card.timer.total > 0
+                    onClicked: card.timer.running ? card.timer.pause() : card.timer.start()
+                }
+                PopupButton {
+                    visible: !card.idle
+                    tone: "tonal"
+                    icon: "more_time"
+                    size: Kirigami.Units.gridUnit * 1.9
+                    tooltip: "Add a minute"
+                    onClicked: card.timer.add(1)
+                }
+                PopupButton {
+                    visible: !card.idle || card.timer.finished
+                    tone: "tonal"
+                    icon: "restart_alt"
+                    size: Kirigami.Units.gridUnit * 1.9
+                    tooltip: "Reset"
+                    onClicked: card.timer.reset()
+                }
+            }
+        }
+    }
+}

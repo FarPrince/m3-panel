@@ -16,6 +16,17 @@ Row {
     readonly property bool charging: model.state === Battery.BatteryControlModel.Charging
     readonly property bool full: model.state === Battery.BatteryControlModel.FullyCharged
     readonly property bool low: !model.pluggedIn && percent <= 15
+    // PowerDevil's estimate: time to empty on battery, time to full while
+    // charging. The smoothed one, as KDE's battery applet shows, so it doesn't
+    // jump with every load spike; 0 while it has no estimate yet.
+    readonly property real remaining: model.smoothedRemainingMsec
+    function duration(ms) {
+        const m = Math.round(ms / 60000), h = Math.floor(m / 60);
+        return h > 0 ? h + " h " + (m % 60) + " min" : m + " min";
+    }
+    readonly property string estimate: remaining <= 0 || full ? ""
+        : charging ? duration(remaining) + " until full"
+        : !model.pluggedIn ? duration(remaining) + " remaining" : ""
 
     IconButton {
         size: bat.size
@@ -25,7 +36,8 @@ Row {
             : "battery_" + Math.max(0, Math.min(6, Math.round(bat.percent / 100 * 6))) + "_bar"
         iconColor: bat.low ? M3.error : M3.textOnSurface
         tooltip: "Battery " + bat.percent + "%"
-        subText: bat.charging ? "Charging" : bat.full ? "Fully charged" : model.pluggedIn ? "Plugged in, not charging" : "On battery"
+        subText: (bat.charging ? "Charging" : bat.full ? "Fully charged" : model.pluggedIn ? "Plugged in, not charging" : "On battery")
+            + (bat.estimate ? "\n" + bat.estimate : "")
         label: bat.host && bat.host.cfg.batteryPercent ? bat.percent + "%" : ""
         labelColor: bat.low ? M3.error : M3.textOnSurfaceVariant
         onClicked: bat.host.openPopup("battery", "kcm_powerdevilprofilesconfig")

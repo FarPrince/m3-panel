@@ -15,6 +15,8 @@ cd "$(dirname "$0")/.."
 tools/sync-common.sh >/dev/null
 ids=("$@"); [ ${#ids[@]} -eq 0 ] && ids=($(ls plasmoids))
 status=0
+# Files behind a Loader never load here, so parse every file first.
+if python3 -c "import PySide6" 2>/dev/null; then python3 tools/qml-syntax.py || status=1; else echo "(PySide6 missing: skipping the QML syntax pass)"; fi
 runner=(dbus-run-session); [ -n "${LIVEBUS:-}" ] && runner=(env)
 # Never run the clock on the live bus: its calendar plugin makes your real
 # Akonadi create a default iCal calendar inside the test's temporary data dir
@@ -51,12 +53,20 @@ hook = '''
             if (!c && root.compactRepresentation && root.preferredRepresentation !== root.fullRepresentation) c = root.compactRepresentation.createObject(root);
             if (c) { c.width = c.implicitWidth; c.height = c.implicitHeight; }
             const f = root.fullRepresentationItem;
+            // A panel-style applet keeps its popup in a window that never
+            // shows offscreen; move the popup into the visible one to grab it.
+            if (f && root.preferredRepresentation !== root.fullRepresentation) {
+                f.parent = root;
+                const L = f.Layout;
+                f.width = L && L.preferredWidth > 0 ? L.preferredWidth : Math.max(f.implicitWidth, 360);
+                f.height = L && L.preferredHeight > 0 ? L.preferredHeight : Math.max(f.implicitHeight, 450);
+            }
             const done = () => Qt.callLater(Qt.quit);
             const grabFull = () => f ? f.grabToImage(r => { r.saveToFile("%s-full.png"); done(); }) : done();
             if (c) c.grabToImage(r => { r.saveToFile("%s-compact.png"); grabFull(); }); else grabFull();
         }
     }
-    Component.onCompleted: { root.expanded = true; }
+    Component.onCompleted: { root.expanded = true; if (root.demo !== undefined) root.demo = true; }
 ''' % (2500, out, out)
 i = src.rstrip().rfind('}')
 src = src[:i] + hook + src[i:]
@@ -76,9 +86,12 @@ PY
         timeout ${WAIT:-8} "${runner[@]}" plasmawindowed "$id" 2>&1)
     errs=$(echo "$out" | grep -E '\.qml:[0-9]+|error when loading|TypeError|ReferenceError|is not a type|not installed|Cannot assign|Component is not ready' \
         | grep -v 'Component is not ready' \
-        | grep -v 'workspace/calendar/DayDelegate.qml:238:13: Unable to assign \[undefined\] to QString' | sort -u)
+        | grep -v 'workspace/calendar/DayDelegate.qml:238:13: Unable to assign \[undefined\] to QString' \
+        | { if [ -n "${SHOTS:-}" ]; then grep -v 'AppletPopup: Exposed with no visual parent'; else cat; fi; } | sort -u)
     # (That DayDelegate warning comes from KDE's own calendar while it builds the
-    # year and decade views; Plasma's Digital Clock prints it too.)
+    # year and decade views; Plasma's Digital Clock prints it too. The
+    # AppletPopup one comes from the screenshot hook opening a popup with no
+    # panel to sit on, so it is only ignored while taking screenshots.)
     if [ -n "$errs" ]; then echo "$errs"; status=1; else echo "   ok (no QML errors)"; fi
     # The private Akonadi can still be closing its database; give it a moment.
     rm -rf "$T" 2>/dev/null || { sleep 2; rm -rf "$T"; }

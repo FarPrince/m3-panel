@@ -15,7 +15,7 @@ PlasmoidItem {
 
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     readonly property var cfg: Plasmoid.configuration
-    preferredRepresentation: fullRepresentation
+    preferredRepresentation: compactRepresentation
 
     readonly property real thickness: Plasmoid.formFactor === PlasmaCore.Types.Planar
         ? Kirigami.Units.gridUnit * 2.2 : vertical ? width : height
@@ -39,7 +39,38 @@ PlasmoidItem {
     TrayPopups { id: trayPopups }
     function openPopup(key, fallbackKcm) { trayPopups.open(key, fallbackKcm); }
 
+    // The phone that the popup shows, set when its icon is clicked.
+    property string phoneId
+    property string phoneName
+    function togglePhone(id, name) {
+        if (expanded && phoneId === id) { expanded = false; return; }
+        phoneId = id; phoneName = name;
+        expanded = true;
+    }
+
+    // The popup: the phone panel, loaded on first open, so a KDE Connect
+    // update that breaks it never costs the icons on the panel.
     fullRepresentation: Item {
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 24
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 30
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 18
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 14
+        Loader {
+            id: phonePanel
+            anchors.fill: parent
+            active: root.phoneId !== ""
+            source: "icons/PhonePanel.qml"
+            onLoaded: item.host = root
+        }
+        Text {
+            anchors.centerIn: parent
+            visible: phonePanel.status === Loader.Error
+            text: "The phone panel couldn't load"
+            color: M3.textOnSurfaceVariant
+        }
+    }
+
+    compactRepresentation: Item {
         implicitWidth: pill.implicitWidth
         implicitHeight: pill.implicitHeight
         Layout.preferredWidth: root.vertical ? -1 : pill.implicitWidth

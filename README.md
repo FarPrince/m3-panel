@@ -5,12 +5,13 @@ Material 3 Expressive widgets for the KDE Plasma 6 panel, modelled on the bar in
 | Widget | Id | What it does |
 | --- | --- | --- |
 | M3 Dock | `org.m3.dock` | Pinned apps first, then other running apps. Dots count windows; the focused app's dots join into a bar. Click to start, focus or minimise. Middle-click opens a new window, scrolling cycles an app's windows, and right-click pins, unpins, closes or force-closes. Pinned apps keep their slot whether or not they are running. Drag pinned apps to reorder them. Meta+1…Meta+0 open the matching entry. |
-| M3 Clock | `org.m3.clock` | The time in heavy Roboto Flex digits, with an optional date and seconds, stacked on a vertical panel. Click for a month calendar with your Plasma calendar events and any extra time zones you add. |
-| M3 Status Icons | `org.m3.status` | Caps Lock, microphone (while muted or recording), volume, Bluetooth (one icon per connected device), network, battery and KDE Connect phones (with their battery level). Volume and battery can show a percentage. Each icon appears only when it has something to say. Scroll over volume to change it, middle-click to mute, and click to open the matching Plasma applet. |
+| M3 Clock | `org.m3.clock` | The time in bold digits in your desktop font, with an optional date and seconds, stacked on a vertical panel. Click for a calendar after the m3-widgets one: a side rail with the month (event dots, the shown days highlighted), a countdown timer and world clocks, and Schedule, Day, 3 days and Week views of your Plasma calendar events. The popup widens for the multi-day views. While the timer runs, the pill shows the countdown and fills as it goes; when it ends you get KDE's timer notification. |
+| M3 Status Icons | `org.m3.status` | Caps Lock, microphone (while muted or recording), volume, Bluetooth (one icon per connected device), network, battery and KDE Connect phones (with their battery level; click one for Ring, Browse, Share file and its notifications). Volume and battery can show a percentage. Each icon appears only when it has something to say. Scroll over volume to change it, middle-click to mute, and click to open the matching Plasma applet. |
 | M3 Launcher Button | `org.m3.launcher` | Your distribution's logo. Click toggles [m3-launcher](https://github.com/FarPrince/m3-launcher). |
-| M3 Media | `org.m3.media` | Album art, title, artist and play/pause for the current player. Scroll skips tracks, and clicking the title raises the player. Hides when nothing is open. |
+| M3 Media | `org.m3.media` | Album art, title, artist and play/pause for the current player. Scroll skips tracks and middle-click plays or pauses. The pill fills as the track plays; click it for a cover-art player with a wavy seek bar, shuffle, repeat and a button that raises the player. Hides when nothing is open. |
 | M3 Keep Awake | `org.m3.keepawake` | A coffee cup that blocks sleep and screen locking. It is the same switch as "Manually block sleep" in Plasma's battery applet. |
 | M3 Notifications | `org.m3.notifications` | A bell with an unread count. Click for the notification history and a Do Not Disturb switch, and middle-click toggles Do Not Disturb. Plasma still shows the popups. |
+| M3 Weather | `org.m3.weather` | The condition icon and temperature from [Open-Meteo](https://open-meteo.com) (no key or account). Click for the current conditions, a 24-hour chart with the chance of rain, and the week ahead. Search for your place in its settings; there is no default place. |
 
 KDE's own System Tray stays on the panel. Once M3 Status Icons is there, you can hide the duplicate entries yourself: open the tray's settings (right-click the tray's arrow → Configure System Tray → Entries) and set **Networks**, **Bluetooth**, **Audio Volume** and **Power and Battery** to "Always hidden".
 
@@ -41,4 +42,4 @@ Then add the widgets from the panel's "Add Widgets…" list (search "M3"). `tool
 
 - Status icons, keep-awake, media and notifications use Plasma's own private QML modules, the same ones its applets use. A Plasma update can change those. Each status icon loads on its own, so if a module breaks, that icon disappears and the rest stay.
 - The dock can copy your pins from KDE's task manager: Configure M3 Dock → "Copy pins from KDE's task manager". This only reads Plasma's config.
-- Fonts: Material Icons Round (Apache 2.0) and Roboto Flex (OFL), both bundled.
+- Fonts: Material Icons Round (Apache 2.0) is bundled. Text uses your desktop font.

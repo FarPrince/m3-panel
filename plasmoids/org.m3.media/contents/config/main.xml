@@ -10,6 +10,8 @@
     <entry name="showArtist" type="Bool"><default>true</default></entry>
     <!-- Show previous and next buttons beside play/pause. -->
     <entry name="skipButtons" type="Bool"><default>false</default></entry>
+    <!-- Fill the pill with a tonal accent as the track plays. -->
+    <entry name="showProgress" type="Bool"><default>true</default></entry>
     <!-- Shrink to nothing when no player is open (it still shows in panel edit mode). -->
     <entry name="hideWhenIdle" type="Bool"><default>true</default></entry>
   </group>

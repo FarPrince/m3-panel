@@ -11,7 +11,9 @@ KCM.SimpleKCM {
     property alias cfg_showSeconds: showSeconds.checked
     property alias cfg_hourFormat: hourFormat.currentIndex
     property alias cfg_showIcon: showIcon.checked
-    property alias cfg_showAgenda: showAgenda.checked
+    property alias cfg_showTimer: showTimer.checked
+    property string cfg_view
+    property int cfg_timerMinutes
     property alias cfg_showWeekNumbers: showWeekNumbers.checked
     property var cfg_calendarPlugins: []
     property var cfg_timeZones: []
@@ -86,8 +88,8 @@ KCM.SimpleKCM {
 
         Item { Kirigami.FormData.isSection: true }
 
-        QQC2.CheckBox { id: showAgenda; Kirigami.FormData.label: "Popup:"; text: "The selected day's events" }
-        QQC2.CheckBox { id: showWeekNumbers; text: "Week numbers" }
+        QQC2.CheckBox { id: showTimer; Kirigami.FormData.label: "Popup:"; text: "Timer on the side rail" }
+        QQC2.CheckBox { id: showWeekNumbers; text: "Week numbers in the month" }
         Repeater {
             model: pluginNames
             QQC2.CheckBox {

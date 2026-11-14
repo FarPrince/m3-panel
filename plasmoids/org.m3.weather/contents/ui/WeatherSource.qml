@@ -1,0 +1,109 @@
+// Weather from Open-Meteo, which needs no API key, the same source and codes
+// as the m3-widgets weather card. It keeps the last good reading when a
+// refresh fails, so a dropped connection only adds a note instead of
+// blanking the panel.
+import QtQuick
+
+QtObject {
+    id: source
+
+    property real latitude
+    property real longitude
+    property bool imperial: false
+    property bool enabled: true
+
+    property var current: null     // { temp, feels, humidity, wind, code, isDay }
+    property var hourly: []        // next 24 h: [{ hour, temp, pop, code, isDay }]
+    property var daily: []         // 7 days: [{ date, code, max, min, pop }]
+    property string error: ""
+    property bool loading: false
+    property date updated
+
+    readonly property string windUnit: imperial ? "mph" : "km/h"
+
+    // WMO weather code → [label, day icon, night icon] (Material Icons names).
+    readonly property var codes: ({
+        0: ["Clear", "wb_sunny", "nights_stay"], 1: ["Mostly clear", "wb_sunny", "nights_stay"],
+        2: ["Partly cloudy", "wb_cloudy", "wb_cloudy"], 3: ["Overcast", "cloud", "cloud"],
+        45: ["Fog", "dehaze", "dehaze"], 48: ["Freezing fog", "dehaze", "dehaze"],
+        51: ["Light drizzle", "grain", "grain"], 53: ["Drizzle", "grain", "grain"], 55: ["Heavy drizzle", "grain", "grain"],
+        56: ["Freezing drizzle", "grain", "grain"], 57: ["Freezing drizzle", "grain", "grain"],
+        61: ["Light rain", "opacity", "opacity"], 63: ["Rain", "opacity", "opacity"], 65: ["Heavy rain", "opacity", "opacity"],
+        66: ["Freezing rain", "opacity", "opacity"], 67: ["Freezing rain", "opacity", "opacity"],
+        71: ["Light snow", "ac_unit", "ac_unit"], 73: ["Snow", "ac_unit", "ac_unit"], 75: ["Heavy snow", "ac_unit", "ac_unit"], 77: ["Snow grains", "ac_unit", "ac_unit"],
+        80: ["Light showers", "opacity", "opacity"], 81: ["Showers", "opacity", "opacity"], 82: ["Heavy showers", "opacity", "opacity"],
+        85: ["Snow showers", "ac_unit", "ac_unit"], 86: ["Snow showers", "ac_unit", "ac_unit"],
+        95: ["Thunderstorm", "flash_on", "flash_on"], 96: ["Thunderstorm, hail", "flash_on", "flash_on"], 99: ["Thunderstorm, hail", "flash_on", "flash_on"]
+    })
+
+    function label(code) { return (codes[code] || ["Unknown"])[0]; }
+    function icon(code, isDay) { const c = codes[code]; return c ? (isDay === false ? c[2] : c[1]) : "help_outline"; }
+
+    function parse(d) {
+        const c = d.current;
+        current = {
+            temp: c.temperature_2m, feels: c.apparent_temperature, humidity: c.relative_humidity_2m,
+            wind: c.wind_speed_10m, code: c.weather_code, isDay: c.is_day === 1
+        };
+        // Times are local to the place ("timezone=auto"), so compare them as
+        // strings rather than through Date, which would apply our own zone.
+        const now = c.time.slice(0, 13);
+        const start = Math.max(0, d.hourly.time.findIndex(t => t.slice(0, 13) >= now));
+        const h = [];
+        for (let i = start; i < Math.min(start + 24, d.hourly.time.length); i++)
+            h.push({ hour: parseInt(d.hourly.time[i].slice(11, 13)), temp: d.hourly.temperature_2m[i],
+                     pop: d.hourly.precipitation_probability[i] || 0, code: d.hourly.weather_code[i], isDay: d.hourly.is_day[i] === 1 });
+        hourly = h;
+        daily = d.daily.time.map((t, i) => ({
+            date: new Date(t + "T12:00:00"), code: d.daily.weather_code[i], max: d.daily.temperature_2m_max[i],
+            min: d.daily.temperature_2m_min[i], pop: d.daily.precipitation_probability_max[i] || 0
+        }));
+        updated = new Date();
+        error = "";
+    }
+
+    function refresh() {
+        if (!enabled) return;
+        const url = "https://api.open-meteo.com/v1/forecast?latitude=" + latitude + "&longitude=" + longitude
+            + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day"
+            + "&hourly=temperature_2m,precipitation_probability,weather_code,is_day"
+            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+            + (imperial ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "")
+            + "&timezone=auto&forecast_days=7";
+        const xhr = new XMLHttpRequest();
+        // Answers to an older place or unit setting are dropped, so a slow
+        // reply can't overwrite a newer one.
+        const asked = url;
+        loading = true;
+        xhr.onreadystatechange = () => {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            if (asked !== source.lastUrl) return;
+            loading = false;
+            if (xhr.status !== 200) { error = "Weather unavailable"; return; }
+            try { parse(JSON.parse(xhr.responseText)); }
+            catch (e) { error = "Weather data unreadable"; console.warn("m3-panel weather: parse failed:", e); }
+        };
+        lastUrl = url;
+        xhr.open("GET", url);
+        xhr.send();
+    }
+    property string lastUrl
+
+    // A changed place or unit clears the old place's numbers at once (they
+    // would be wrong), then asks again; the short wait folds the latitude and
+    // longitude changes of one place pick into a single request.
+    function settingsChanged() { current = null; hourly = []; daily = []; error = ""; again.restart(); }
+    onLatitudeChanged: settingsChanged()
+    onLongitudeChanged: settingsChanged()
+    onImperialChanged: settingsChanged()
+    onEnabledChanged: settingsChanged()
+
+    property Timer again: Timer { interval: 300; onTriggered: source.refresh() }
+    property Timer poll: Timer {
+        interval: 30 * 60 * 1000
+        running: source.enabled
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: source.refresh()
+    }
+}

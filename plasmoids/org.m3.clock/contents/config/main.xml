@@ -14,8 +14,12 @@
     <entry name="showIcon" type="Bool"><default>false</default></entry>
     <!-- Calendar event plugins, as KDE's Digital Clock names them (pimevents, holidaysevents, astronomicalevents, alternatecalendar). -->
     <entry name="calendarPlugins" type="StringList"><default>pimevents</default></entry>
-    <!-- The selected day's events beside the calendar. -->
-    <entry name="showAgenda" type="Bool"><default>true</default></entry>
+    <!-- The popup's last calendar view: schedule, day, three or week. -->
+    <entry name="view" type="String"><default>schedule</default></entry>
+    <!-- The countdown timer on the popup's side rail. -->
+    <entry name="showTimer" type="Bool"><default>true</default></entry>
+    <!-- The timer's last length, in minutes. -->
+    <entry name="timerMinutes" type="Int"><default>5</default></entry>
     <entry name="showWeekNumbers" type="Bool"><default>false</default></entry>
     <!-- Other time zones shown in the popup and tooltip (IANA ids such as Europe/London). -->
     <entry name="timeZones" type="StringList"><default></default></entry>

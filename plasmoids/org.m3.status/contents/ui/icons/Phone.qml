@@ -1,5 +1,6 @@
 // Phones (and tablets) connected through KDE Connect, with the battery level
-// KDE Connect reports. Clicking opens KDE Connect's own widget from the tray.
+// KDE Connect reports. Clicking opens the phone's popup (PhonePanel.qml, the
+// status widget's own popup).
 import QtQuick
 import org.kde.kdeconnect as KDEConnect
 import "../common"
@@ -13,6 +14,8 @@ Row {
     // Lets the Bluetooth icon skip the same phone.
     onShownChanged: if (host) host.phoneViaKdeConnect = shown
     onHostChanged: if (host) host.phoneViaKdeConnect = shown
+
+    function openFor(id, name) { host.togglePhone(id, name); }
 
     KDEConnect.DevicesModel {
         id: devices
@@ -39,7 +42,7 @@ Row {
                 label: phones.host && phones.host.cfg.bluetoothBattery && device.percent >= 0 ? device.percent + "%" : ""
                 labelIcon: device.charging ? "bolt" : ""
                 labelColor: device.percent <= 15 && !device.charging ? M3.error : M3.textOnSurfaceVariant
-                onClicked: phones.host.openPopup("kdeconnect", "kcm_kdeconnect")
+                onClicked: phones.openFor(device.model.deviceId, device.model.name || "Phone")
             }
         }
     }

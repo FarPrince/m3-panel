@@ -4,3 +4,6 @@ Pill Pill.qml
 IconButton IconButton.qml
 M3Switch M3Switch.qml
 TrayPopups TrayPopups.qml
+PopupButton PopupButton.qml
+WheelScroll WheelScroll.qml
+ScrollThumb ScrollThumb.qml

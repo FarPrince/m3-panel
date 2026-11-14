@@ -66,6 +66,8 @@ PlasmoidItem {
     onExpandedChanged: () => { if (root.expanded) root.cfg.lastRead = new Date().toISOString(); }
 
     function ago(date) {
+        // Some apps' notifications carry no time.
+        if (!(date instanceof Date) || isNaN(date.getTime())) return "";
         const s = Math.max(0, (now - date) / 1000);
         if (s < 60) return "now";
         if (s < 3600) return Math.floor(s / 60) + " min";
@@ -227,7 +229,10 @@ PlasmoidItem {
                 clip: true
                 spacing: 4
                 model: history
-                QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+                // A slim thumb with no track (the style's track drew a line down
+                // the popup's edge) and the desktop's wheel and touchpad feel.
+                QQC2.ScrollBar.vertical: ScrollThumb {}
+                WheelScroll { view: list }
                 add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: M3.durFast } }
                 remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: M3.durFast } }
                 displaced: Transition { NumberAnimation { properties: "y"; duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatial } }
