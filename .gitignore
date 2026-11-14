@@ -2,3 +2,4 @@
 plasmoids/*/contents/ui/common/
 dist/
 *.qmlc
+rpmbuild/
