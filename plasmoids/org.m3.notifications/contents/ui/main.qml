@@ -85,7 +85,9 @@ PlasmoidItem {
             .replace(/&nbsp;/g, " ").replace(/&quot;/g, "\"").replace(/&#0*39;|&apos;/g, "'")
             .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
             .replace(/&#(\d+);/g, (m, n) => Number(n) <= 0x10FFFF ? String.fromCodePoint(Number(n)) : m)
-            .replace(/&amp;/g, "&");
+            .replace(/&amp;/g, "&")
+            // Trailing line breaks would draw as an empty line under the text.
+            .trim();
     }
 
     function ago(date) {
@@ -266,15 +268,36 @@ PlasmoidItem {
                     required property int index
                     readonly property bool unreadItem: (model.updated || model.created) > root.seenBefore && model.read !== true
                     width: ListView.view.width - 8
-                    implicitHeight: body.implicitHeight + 20
-                    radius: 16
-                    color: hover.hovered ? M3.containerHigh : M3.container
+                    implicitHeight: body.implicitHeight + 16
+                    radius: 12
+                    // A card only answers a click when the app gave it something to
+                    // do (Spectacle's "copied to clipboard" gives nothing), or it
+                    // carries a file, which opens as in Plasma's own list.
+                    readonly property var urls: model.urls || []
+                    readonly property bool clickable: model.hasDefaultAction === true || urls.length > 0
+                    color: hover.hovered && clickable ? M3.containerHigh : M3.container
                     Behavior on color { ColorAnimation { duration: M3.durFast } }
 
-                    HoverHandler { id: hover }
+                    HoverHandler { id: hover; cursorShape: note.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor }
                     TapHandler {
-                        enabled: note.model.hasDefaultAction === true
-                        onTapped: history.invokeDefaultAction(history.index(note.index, 0))
+                        enabled: note.clickable
+                        onTapped: {
+                            if (note.model.hasDefaultAction === true) note.invoke("");
+                            else { Qt.openUrlExternally(note.urls[0]); root.expanded = false; }
+                        }
+                    }
+                    // Run the default action ("") or a named one. As in Plasma's own
+                    // list, a notification that has been acted on goes (unless the
+                    // app keeps it resident) and the popup closes, since the app
+                    // usually comes forward.
+                    function invoke(name) {
+                        const idx = history.index(index, 0);
+                        if (name === "") history.invokeDefaultAction(idx);
+                        else history.invokeAction(idx, name);
+                        const keep = model.resident === true;
+                        root.expanded = false;
+                        // Last: closing removes this card, and this function with it.
+                        if (!keep) history.close(idx);
                     }
 
                     RowLayout {
@@ -282,20 +305,23 @@ PlasmoidItem {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.margins: 10
-                        spacing: 10
+                        anchors.margins: 8
+                        anchors.leftMargin: 10
+                        spacing: 8
 
                         Kirigami.Icon {
                             Layout.alignment: Qt.AlignTop
-                            Layout.preferredWidth: 32
-                            Layout.preferredHeight: 32
+                            Layout.topMargin: 2
+                            Layout.preferredWidth: 24
+                            Layout.preferredHeight: 24
                             source: note.model.image || note.model.iconName || note.model.applicationIconName || "preferences-desktop-notification-bell"
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 2
+                            spacing: 0
                             RowLayout {
                                 Layout.fillWidth: true
+                                spacing: 6
                                 Text {
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
@@ -309,10 +335,33 @@ PlasmoidItem {
                                     width: 6; height: 6; radius: 3
                                     color: M3.primary
                                 }
-                                Text {
-                                    text: root.ago(note.model.updated || note.model.created)
-                                    color: M3.textOnSurfaceVariant
-                                    font.pointSize: root.pt * 0.85
+                                // The close button takes the time's place on hover, so
+                                // the card keeps no empty column for it.
+                                Item {
+                                    implicitWidth: Math.max(time.implicitWidth, closeBtn.width)
+                                    implicitHeight: time.implicitHeight
+                                    Text {
+                                        id: time
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: root.ago(note.model.updated || note.model.created)
+                                        color: M3.textOnSurfaceVariant
+                                        font.pointSize: root.pt * 0.85
+                                        opacity: hover.hovered ? 0 : 1
+                                        Behavior on opacity { NumberAnimation { duration: M3.durFast } }
+                                    }
+                                    IconButton {
+                                        id: closeBtn
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        size: 22
+                                        icon: "close"
+                                        opacity: hover.hovered ? 1 : 0
+                                        enabled: hover.hovered
+                                        Behavior on opacity { NumberAnimation { duration: M3.durFast } }
+                                        tooltip: "Remove"
+                                        onClicked: history.close(history.index(note.index, 0))
+                                    }
                                 }
                             }
                             Text {
@@ -320,7 +369,7 @@ PlasmoidItem {
                                 elide: Text.ElideRight
                                 text: note.model.summary || ""
                                 color: M3.textOnSurface
-                                font.pointSize: root.pt * 1.08
+                                font.pointSize: root.pt
                                 font.weight: Font.DemiBold
                             }
                             Text {
@@ -329,21 +378,34 @@ PlasmoidItem {
                                 // Bodies may carry markup; show them as plain text.
                                 text: root.plain(note.model.body)
                                 color: M3.textOnSurfaceVariant
-                                font.pointSize: root.pt
+                                font.pointSize: root.pt * 0.92
                                 wrapMode: Text.Wrap
                                 maximumLineCount: 3
                                 elide: Text.ElideRight
                                 textFormat: Text.PlainText
                             }
-                        }
-                        IconButton {
-                            Layout.alignment: Qt.AlignTop
-                            size: 26
-                            icon: "close"
-                            opacity: hover.hovered ? 1 : 0
-                            Behavior on opacity { NumberAnimation { duration: M3.durFast } }
-                            tooltip: "Remove"
-                            onClicked: history.close(history.index(note.index, 0))
+                            // The app's own buttons ("Reply", "Mark as read"…), as
+                            // Plasma's notifications show them.
+                            Flow {
+                                Layout.fillWidth: true
+                                Layout.topMargin: 6
+                                visible: actions.count > 0
+                                spacing: 6
+                                Repeater {
+                                    id: actions
+                                    model: note.model.actionNames || []
+                                    // A MouseArea button: it takes the click for itself,
+                                    // where a TapHandler here also fired the card's own.
+                                    PopupButton {
+                                        required property string modelData
+                                        required property int index
+                                        size: 28
+                                        tone: "tonal"
+                                        text: (note.model.actionLabels || [])[index] || modelData
+                                        onClicked: note.invoke(modelData)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

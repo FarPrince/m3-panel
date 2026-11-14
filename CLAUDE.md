@@ -30,6 +30,10 @@ Material 3 Expressive panel widgets (plasmoids) for KDE Plasma 6, after caelesti
   - `TasksModel.launchInPlace` doesn't reliably keep a pinned app's window row in the launcher's place, and a desktop switch removes and re-adds rows. The dock therefore builds its own keyed order (`order`, `sync()` in its main.qml) and only animates keys that come or go. The dock filters by desktop itself (`windowsHere()`); TasksModel's desktop filter hid pinned launchers when the app had a window elsewhere. Delegates read TasksModel through `root.rev` inside each read: a QModelIndex for the same row compares equal, so a binding on the index alone misses data changes.
   - The dock's row sits at the pill's start edge, not centred: the pill's width eases while the row's changes at once, so a centred row slid the pinned apps whenever another app came or went.
   - The dock's force close kills the app's window PIDs (`AppPid`), never by name.
+  - TasksModel's `filterHidden` means "hide minimised windows", so the dock leaves it off: with it on, minimising the focused app took its window and dot off the dock.
+  - A MouseArea counts the second press of a double-click as another click unless `doubleClicked` is handled, so the dock's tiles handle it with an empty function.
+  - A TapHandler inside another item's TapHandler doesn't take the click for itself: both fire. Use a MouseArea button (`PopupButton`, `IconButton`) inside a clickable card.
+  - A PlasmoidItem with no `toolTipMainText` shows its name and description as a tooltip over the whole widget, on top of any inner tooltips. Set both tooltip texts to `""` when the widget's parts have their own.
 - Comments explain why, in plain sentences, with British spelling.
 
 ## Checking a change
@@ -47,4 +51,4 @@ Private-bus runs also get their own `XDG_RUNTIME_DIR`: a private Akonadi otherwi
 
 For a release, bump `KPlugin.Version` in the `metadata.json` of each widget that changed, commit, then run `tools/build.sh`, which writes `dist/<id>-<version>.tar.xz` from the working tree (so build from a clean one). Test each one with `kpackagetool6 -t Plasma/Applet -p "$(mktemp -d)" -i <archive>`. GitHub releases carry these per-widget archives, not an RPM.
 
-`packaging/` still builds a single RPM of all seven (`packaging/build-rpm.sh`; the spec's `%check` wants every widget at the spec's `Version`), but it is not published.
+`packaging/` still builds a single RPM of all eight (`packaging/build-rpm.sh`; the spec's `%check` wants every widget at the spec's `Version`), but it is not published.

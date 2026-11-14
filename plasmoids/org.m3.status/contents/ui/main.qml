@@ -15,6 +15,10 @@ PlasmoidItem {
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     readonly property var cfg: Plasmoid.configuration
     preferredRepresentation: compactRepresentation
+    // No tooltip for the widget as a whole: Plasma's default (the widget's
+    // name and description) covered each icon's own tooltip.
+    toolTipMainText: ""
+    toolTipSubText: ""
 
     readonly property real thickness: Plasmoid.formFactor === PlasmaCore.Types.Planar
         ? Kirigami.Units.gridUnit * 2.2 : vertical ? width : height

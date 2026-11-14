@@ -34,7 +34,9 @@ PlasmoidItem {
         launchInPlace: true
         hideActivatedLaunchers: true
         groupInline: false
-        filterHidden: true
+        // "Hidden" here means minimised: filtering it took a minimised
+        // window, and its dot, off the dock.
+        filterHidden: false
         activity: activityInfo.currentActivity
         filterByActivity: root.cfg.currentActivityOnly
         virtualDesktop: desktops.currentDesktop
@@ -203,8 +205,9 @@ PlasmoidItem {
         root.cfg.launchers = list;
     }
 
-    // Click: start a launcher, bring a window forward, or minimise the app
-    // that already has focus. An app with several windows here cycles
+    // Click: start a launcher or bring a window forward (unminimising it).
+    // Clicking the app that already has focus does nothing; middle-click
+    // opens a new window. An app with several windows here cycles
     // through them. A pinned app whose windows are all on other desktops
     // starts a new one here, as its launcher would.
     function activate(row, kids) {
@@ -215,8 +218,8 @@ PlasmoidItem {
         if (kids.length === 0) { tasks.requestNewInstance(idx); return; }
         if (kids.length > 1) { cycle(row, kids, 1); return; }
         const w = kidIndex(row, kids[0]);
-        if (tasks.data(w, A.IsActive) === true && tasks.data(w, A.IsMinimized) !== true) tasks.requestToggleMinimized(w);
-        else tasks.requestActivate(w);
+        if (tasks.data(w, A.IsActive) === true && tasks.data(w, A.IsMinimized) !== true) return;
+        tasks.requestActivate(w);
     }
     function cycle(row, kids, delta) {
         if (kids.length === 0) return;
@@ -392,6 +395,12 @@ PlasmoidItem {
             radius: Math.min(width, height) / 2
             color: M3.container
             visible: order.count > 0
+
+            // Hover is worked out from where the pointer is over the dock, not
+            // each tile's own hover state: tiles slide when the dock changes
+            // (a desktop switch, say), and one that slid out from under a still
+            // pointer kept its hover circle.
+            HoverHandler { id: dockHover }
             Behavior on implicitWidth { enabled: !root.vertical && root.dragRow < 0; NumberAnimation { duration: 380; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatial } }
             Behavior on implicitHeight { enabled: root.vertical && root.dragRow < 0; NumberAnimation { duration: 380; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatial } }
 
@@ -451,7 +460,16 @@ PlasmoidItem {
                     // Windows on this desktop; with none the slot looks like a launcher.
                     readonly property int windows: starting ? 0 : kidList.length
                     readonly property bool launcher: get(roles.IsLauncher) === true || (!starting && windows === 0)
-                    readonly property bool active: get(roles.IsActive) === true
+                    // Focused only through a window shown here: the app's row stays
+                    // active while its focused window is on another desktop (KWin
+                    // can keep it focused over an empty desktop), which tinted a
+                    // slot that shows no window.
+                    readonly property bool active: windows > 0
+                        && kidList.some(k => (void root.rev, tasks.data(root.kidIndex(row, k), roles.IsActive)) === true)
+                    // Re-read on every pointer move and whenever the tile moves (the
+                    // list itself never scrolls).
+                    readonly property bool hovered: dockHover.hovered
+                        && (x, y, tile.contains(tile.mapFromItem(pill, dockHover.point.position)))
                     readonly property bool urgent: get(roles.IsDemandingAttention) === true
                     readonly property string url: String(get(roles.LauncherUrlWithoutIcon) || "")
                     readonly property string display: String(get(Qt.DisplayRole) || "")
@@ -476,7 +494,7 @@ PlasmoidItem {
                             radius: height / 2
                             color: task.urgent ? Qt.alpha(M3.error, 0.35)
                                  : task.active ? Qt.alpha(M3.primary, 0.22)
-                                 : mouse.containsMouse ? M3.hover : "transparent"
+                                 : task.hovered ? M3.hover : "transparent"
                             Behavior on color { ColorAnimation { duration: M3.durFast } }
                         }
 
@@ -488,7 +506,7 @@ PlasmoidItem {
                             width: root.iconSize
                             height: width
                             source: task.get(Qt.DecorationRole) || ""
-                            active: mouse.containsMouse
+                            active: task.hovered
                             opacity: task.starting ? 0.5 : 1
                             SequentialAnimation on opacity {
                                 running: task.starting
@@ -588,9 +606,16 @@ PlasmoidItem {
                                 menu.visualParent = task;
                                 menu.openRelative();
                             } else {
-                                root.activate(task.row, task.kidList);
+                                // Look the entry up now: a click just before may have
+                                // started a window and left this delegate's row stale.
+                                const e = root.entryFor(task.key);
+                                if (e) root.activate(e.row, e.kids);
                             }
                         }
+                        // Without this, a double-click's second press also counts as
+                        // a click: it found the window the first one had just raised
+                        // and minimised it, or launched the app a second time.
+                        onDoubleClicked: m => {}
                         // One window per notch; a touchpad has to travel a
                         // notch's worth, so it can't flick through them all.
                         WheelSteps { id: wheelSteps }
