@@ -45,6 +45,6 @@ Private-bus runs also get their own `XDG_RUNTIME_DIR`: a private Akonadi otherwi
 
 ## Releasing
 
-The RPM ships all seven widgets under one version. For a release, bump `Version` and `%changelog` in `packaging/m3-panel.spec` and `KPlugin.Version` in every `metadata.json` to match (the spec's `%check` fails otherwise), commit, then run `packaging/build-rpm.sh`, which packages HEAD, not the working tree. GitHub releases carry the noarch RPM only, no SRPM.
+For a release, bump `KPlugin.Version` in the `metadata.json` of each widget that changed, commit, then run `tools/build.sh`, which writes `dist/<id>-<version>.tar.xz` from the working tree (so build from a clean one). Test each one with `kpackagetool6 -t Plasma/Applet -p "$(mktemp -d)" -i <archive>`. GitHub releases carry these per-widget archives, not an RPM.
 
-`tools/build.sh` still writes one `dist/<id>-<version>.tar.xz` per widget for installing without the RPM. Test each one with `kpackagetool6 -t Plasma/Applet -p "$(mktemp -d)" -i <archive>`.
+`packaging/` still builds a single RPM of all seven (`packaging/build-rpm.sh`; the spec's `%check` wants every widget at the spec's `Version`), but it is not published.

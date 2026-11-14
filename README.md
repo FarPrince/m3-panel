@@ -16,18 +16,17 @@ KDE's own System Tray stays on the panel. Once M3 Status Icons is there, you can
 
 ## Install
 
-### From the RPM (Fedora)
+### From a release
 
-Download `m3-panel-<version>.noarch.rpm` from the [releases](https://github.com/FarPrince/m3-panel/releases) and install it:
+Each [release](https://github.com/FarPrince/m3-panel/releases) has one `org.m3.<name>-<version>.tar.xz` per widget, so you can take only the ones you want:
 
 ```bash
-sudo dnf install ./m3-panel-*.noarch.rpm
-systemctl --user restart plasma-plasmashell  # or log out and back in
+kpackagetool6 -t Plasma/Applet -i org.m3.dock-*.tar.xz      # first install
+kpackagetool6 -t Plasma/Applet -u org.m3.dock-*.tar.xz      # update
+systemctl --user restart plasma-plasmashell                 # so Plasma loads new versions
 ```
 
-It puts all seven widgets in `/usr/share/plasma/plasmoids`. A copy you installed yourself in `~/.local/share/plasma/plasmoids` takes precedence over the RPM's, so remove those first (widgets already on the panel stay there): `for w in clock dock status launcher media keepawake notifications; do kpackagetool6 -t Plasma/Applet -r org.m3.$w; done`.
-
-To build the RPM yourself: `packaging/build-rpm.sh` packages the committed tree into `rpmbuild/`.
+You can also install a downloaded archive from the panel: Add Widgets… → Get New → Install Widget From Local File.
 
 ### From the source
 
