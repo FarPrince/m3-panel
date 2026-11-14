@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- Show the weekday and day of the month beside the time. -->
+    <entry name="showDate" type="Bool"><default>true</default></entry>
+    <!-- Show seconds (the clock then updates every second instead of every minute). -->
+    <entry name="showSeconds" type="Bool"><default>false</default></entry>
+    <!-- 0 follows the locale, 1 is 24-hour, 2 is 12-hour. -->
+    <entry name="hourFormat" type="Int"><default>0</default></entry>
+    <!-- A calendar icon at the start of the pill, as in caelestia's bar. -->
+    <entry name="showIcon" type="Bool"><default>false</default></entry>
+    <!-- Calendar event plugins, as KDE's Digital Clock names them (pimevents, holidaysevents, astronomicalevents, alternatecalendar). -->
+    <entry name="calendarPlugins" type="StringList"><default>pimevents</default></entry>
+    <!-- The selected day's events beside the calendar. -->
+    <entry name="showAgenda" type="Bool"><default>true</default></entry>
+    <entry name="showWeekNumbers" type="Bool"><default>false</default></entry>
+    <!-- Other time zones shown in the popup and tooltip (IANA ids such as Europe/London). -->
+    <entry name="timeZones" type="StringList"><default></default></entry>
+  </group>
+</kcfg>

@@ -1,0 +1,96 @@
+#!/bin/bash
+# Lints every package, then opens each one in plasmawindowed and fails on QML
+# errors. It runs on a private D-Bus with temporary data and config dirs, so the
+# installed widgets and the live session are never touched (and session-bus
+# data such as media players is empty there).
+#
+# Usage: tools/check.sh [package-id ...]        (default: all)
+#        SHOTS=/some/dir tools/check.sh ...     also saves <id>-compact.png and
+#                                               <id>-full.png into that dir
+#        LIVEBUS=1 tools/check.sh ...           use the session bus instead, to
+#                                               picture live data (media players);
+#                                               the widget still only reads it
+set -uo pipefail
+cd "$(dirname "$0")/.."
+tools/sync-common.sh >/dev/null
+ids=("$@"); [ ${#ids[@]} -eq 0 ] && ids=($(ls plasmoids))
+status=0
+runner=(dbus-run-session); [ -n "${LIVEBUS:-}" ] && runner=(env)
+# Never run the clock on the live bus: its calendar plugin makes your real
+# Akonadi create a default iCal calendar inside the test's temporary data dir
+# (this happened once; the resources had to be removed again).
+if [ -n "${LIVEBUS:-}" ] && printf '%s\n' "${ids[@]}" | grep -qx org.m3.clock; then
+    echo "LIVEBUS is not allowed for org.m3.clock (it would add calendars to your Akonadi)"; exit 2
+fi
+for id in "${ids[@]}"; do
+    pkg=plasmoids/$id
+    echo "== $id"
+    T=$(mktemp -d)
+    mkdir -p "$T/data/plasma/plasmoids" "$T/config"
+    cp -r "$pkg" "$T/data/plasma/plasmoids/$id"
+    # Your colour scheme, so screenshots use your accent.
+    [ -f ~/.config/kdeglobals ] && cp ~/.config/kdeglobals "$T/config/"
+    # The calendar's PIM plugin reads its calendar list from the host app's rc
+    # file; inside Plasma that is plasmashellrc, here plasmawindowedrc.
+    [ -f ~/.config/plasmashellrc ] && awk '/^\[/{on = ($0 == "[PIMEventsPlugin]")} on' ~/.config/plasmashellrc > "$T/config/plasmawindowedrc"
+    if [ -n "${SHOTS:-}" ]; then
+        mkdir -p "$SHOTS"
+        # Test-only hook, added to the temporary copy: grab both representations
+        # and quit.
+        python3 - "$T/data/plasma/plasmoids/$id/contents/ui/main.qml" "$SHOTS/$id" <<'PY'
+import sys, re
+path, out = sys.argv[1], sys.argv[2]
+src = open(path).read()
+hook = '''
+    Timer {
+        running: true; interval: %d
+        onTriggered: {
+            // On the desktop (planar) only the popup exists, so build the
+            // panel representation by hand to picture it too.
+            let c = root.compactRepresentationItem;
+            if (!c && root.compactRepresentation && root.preferredRepresentation !== root.fullRepresentation) c = root.compactRepresentation.createObject(root);
+            if (c) { c.width = c.implicitWidth; c.height = c.implicitHeight; }
+            const f = root.fullRepresentationItem;
+            const done = () => Qt.callLater(Qt.quit);
+            const grabFull = () => f ? f.grabToImage(r => { r.saveToFile("%s-full.png"); done(); }) : done();
+            if (c) c.grabToImage(r => { r.saveToFile("%s-compact.png"); grabFull(); }); else grabFull();
+        }
+    }
+    Component.onCompleted: { root.expanded = true; }
+''' % (2500, out, out)
+i = src.rstrip().rfind('}')
+src = src[:i] + hook + src[i:]
+src = src.replace("Component.onCompleted: refresh()", "")
+open(path, "w").write(src)
+PY
+    fi
+    # On the private bus the run also gets its own runtime folder. Akonadi puts
+    # its sockets there, so a test copy of the clock that starts a private
+    # Akonadi would otherwise replace the real server's sockets and cut every
+    # app (plasmashell's calendar too) off from it until Akonadi restarts.
+    run=$XDG_RUNTIME_DIR
+    if [ -z "${LIVEBUS:-}" ]; then run=$T/run; mkdir -p "$run"; chmod 700 "$run"; fi
+    out=$(cd "$T" && XDG_RUNTIME_DIR=$run XDG_DATA_HOME=$T/data XDG_DATA_DIRS=$T/data:/usr/share XDG_CONFIG_HOME=$T/config \
+        QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=kde QT_FORCE_STDERR_LOGGING=1 \
+        QT_LOGGING_RULES="*.debug=false;kf.plasma.quick=true;qml=true;js=true" \
+        timeout ${WAIT:-8} "${runner[@]}" plasmawindowed "$id" 2>&1)
+    errs=$(echo "$out" | grep -E '\.qml:[0-9]+|error when loading|TypeError|ReferenceError|is not a type|not installed|Cannot assign|Component is not ready' \
+        | grep -v 'Component is not ready' \
+        | grep -v 'workspace/calendar/DayDelegate.qml:238:13: Unable to assign \[undefined\] to QString' | sort -u)
+    # (That DayDelegate warning comes from KDE's own calendar while it builds the
+    # year and decade views; Plasma's Digital Clock prints it too.)
+    if [ -n "$errs" ]; then echo "$errs"; status=1; else echo "   ok (no QML errors)"; fi
+    # The private Akonadi can still be closing its database; give it a moment.
+    rm -rf "$T" 2>/dev/null || { sleep 2; rm -rf "$T"; }
+    # Put the transparent grabs on a dark panel-like background to look at.
+    if [ -n "${SHOTS:-}" ]; then
+        for f in "$SHOTS/$id"-*.png; do
+            [ -f "$f" ] && python3 -c '
+import sys; from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGBA"); pad = 12
+bg = Image.new("RGBA", (im.width + pad * 2, im.height + pad * 2), (30, 31, 34, 255))
+bg.alpha_composite(im, (pad, pad)); bg.convert("RGB").save(sys.argv[1])' "$f"
+        done
+    fi
+done
+exit $status

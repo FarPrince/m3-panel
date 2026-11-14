@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- Icon name; empty uses the distribution logo (fedora-logo-icon), then Plasma's. -->
+    <entry name="icon" type="String"><default></default></entry>
+    <!-- Draw the logo in the accent colour instead of its own colours. -->
+    <entry name="tint" type="Bool"><default>true</default></entry>
+    <!-- Run on click. Empty uses the m3-launcher command, or the launcher's IPC from its source folder. -->
+    <entry name="command" type="String"><default></default></entry>
+  </group>
+</kcfg>

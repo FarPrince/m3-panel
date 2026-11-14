@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [ { "Name": "m3-panel" } ],
+        "Category": "Power Management",
+        "Description": "Material 3 Expressive keep-awake toggle that blocks sleep and screen locking",
+        "Icon": "preferences-desktop-screensaver",
+        "Id": "org.m3.keepawake",
+        "License": "GPL-3.0-or-later",
+        "Name": "M3 Keep Awake",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.2"
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- Widest the title may get on a horizontal panel, in grid units. -->
+    <entry name="maxWidth" type="Int"><default>12</default></entry>
+    <!-- Show the artist after the title. -->
+    <entry name="showArtist" type="Bool"><default>true</default></entry>
+    <!-- Show previous and next buttons beside play/pause. -->
+    <entry name="skipButtons" type="Bool"><default>false</default></entry>
+    <!-- Shrink to nothing when no player is open (it still shows in panel edit mode). -->
+    <entry name="hideWhenIdle" type="Bool"><default>true</default></entry>
+  </group>
+</kcfg>

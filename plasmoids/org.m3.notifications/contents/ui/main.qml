@@ -1,0 +1,344 @@
+// M3 Expressive notifications bell for a Plasma panel, after caelestia's bar
+// notifications indicator. Plasma keeps showing the popups; this reads its
+// history (the plasmoid runs inside plasmashell, which owns the notification
+// server) and switches Do Not Disturb, the same setting Plasma's own
+// Notifications applet changes.
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as QQC2
+import org.kde.plasma.plasmoid
+import org.kde.plasma.core as PlasmaCore
+import org.kde.notificationmanager as NotificationManager
+import org.kde.kirigami as Kirigami
+import org.kde.kcmutils as KCMUtils
+import "common"
+
+PlasmoidItem {
+    id: root
+
+    readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
+    readonly property var cfg: Plasmoid.configuration
+
+    readonly property real thickness: Plasmoid.formFactor === PlasmaCore.Types.Planar
+        ? Kirigami.Units.gridUnit * 2.2 : vertical ? width : height
+    readonly property real slot: M3.slot(thickness)
+
+    // ---- data -------------------------------------------------------------------
+
+    NotificationManager.Notifications {
+        id: history
+        showExpired: true
+        showDismissed: true
+        showJobs: false
+        showNotifications: true
+        sortMode: NotificationManager.Notifications.SortByDate
+        sortOrder: Qt.DescendingOrder
+        groupMode: NotificationManager.Notifications.GroupDisabled
+        limit: Math.max(5, root.cfg.limit)
+        // Anything newer than the last time the list was opened is unread.
+        lastRead: root.cfg.lastRead ? new Date(root.cfg.lastRead) : new Date(0)
+        urgencies: NotificationManager.Notifications.LowUrgency | NotificationManager.Notifications.NormalUrgency
+                 | NotificationManager.Notifications.CriticalUrgency
+    }
+    readonly property int unread: history.unreadNotificationsCount
+
+    NotificationManager.Settings { id: settings; live: true }
+    // A tick keeps a timed Do Not Disturb honest when its end passes.
+    property date now: new Date()
+    Timer { interval: 30000; running: true; repeat: true; onTriggered: root.now = new Date() }
+    readonly property bool dnd: {
+        const until = settings.notificationsInhibitedUntil;
+        return (!!until && !isNaN(until.getTime()) && until > now) || settings.notificationsInhibitedByApplication;
+    }
+    function setDnd(on) {
+        if (on) {
+            const until = new Date();
+            until.setFullYear(until.getFullYear() + 1);
+            settings.notificationsInhibitedUntil = until;
+        } else {
+            settings.notificationsInhibitedUntil = undefined;
+            settings.revokeApplicationInhibitions();
+        }
+        settings.save();
+        now = new Date();
+    }
+
+    onExpandedChanged: () => { if (root.expanded) root.cfg.lastRead = new Date().toISOString(); }
+
+    function ago(date) {
+        const s = Math.max(0, (now - date) / 1000);
+        if (s < 60) return "now";
+        if (s < 3600) return Math.floor(s / 60) + " min";
+        if (s < 86400) return Math.floor(s / 3600) + " h";
+        return Qt.formatDate(date, "d MMM");
+    }
+
+    toolTipMainText: dnd ? "Do Not Disturb" : "Notifications"
+    toolTipSubText: unread > 0 ? unread + " unread" : "No unread notifications"
+
+    // ---- panel ------------------------------------------------------------------
+
+    compactRepresentation: MouseArea {
+        id: compact
+        implicitWidth: pill.implicitWidth
+        implicitHeight: pill.implicitHeight
+        Layout.preferredWidth: root.vertical ? -1 : pill.implicitWidth
+        Layout.preferredHeight: root.vertical ? pill.implicitHeight : -1
+        Layout.minimumWidth: root.vertical ? -1 : Layout.preferredWidth
+        Layout.minimumHeight: root.vertical ? Layout.preferredHeight : -1
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+        onClicked: m => m.button === Qt.MiddleButton ? root.setDnd(!root.dnd) : (root.expanded = !root.expanded)
+
+        Pill {
+            id: pill
+            anchors.centerIn: parent
+            vertical: root.vertical
+            thickness: root.slot + 8
+            padding: 4
+            color: compact.containsMouse || root.expanded ? M3.containerHigh : M3.container
+            Behavior on color { ColorAnimation { duration: M3.durFast } }
+
+            Item {
+                width: root.slot
+                height: root.slot
+                MIcon {
+                    anchors.centerIn: parent
+                    name: root.dnd ? "notifications_off" : root.unread > 0 ? "notifications_active" : "notifications_none"
+                    size: root.slot * 0.64
+                    color: root.dnd ? M3.textOnSurfaceVariant : M3.textOnSurface
+                }
+                // Unread badge, M3's small (dot) or large (count) form.
+                Rectangle {
+                    visible: root.unread > 0 && !root.dnd
+                    readonly property bool asDot: !root.cfg.showCount
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.rightMargin: asDot ? 3 : -2
+                    anchors.topMargin: asDot ? 3 : -1
+                    height: asDot ? 7 : Math.round(root.slot * 0.5)
+                    width: asDot ? 7 : Math.max(height, count.implicitWidth + 6)
+                    radius: height / 2
+                    color: M3.error
+                    Text {
+                        id: count
+                        visible: !parent.asDot
+                        anchors.centerIn: parent
+                        text: root.unread > 99 ? "99+" : root.unread
+                        color: M3.errorContainer
+                        font.pixelSize: Math.round(root.slot * 0.34)
+                        font.weight: Font.Bold
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- popup: history and Do Not Disturb ------------------------------------------
+
+    fullRepresentation: Item {
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 22
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 26
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 16
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 12
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.smallSpacing
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    Layout.fillWidth: true
+                    text: "Notifications"
+                    color: M3.textOnSurface
+                    font.pixelSize: 22
+                    font.weight: Font.DemiBold
+                }
+                IconButton {
+                    size: 32
+                    icon: "settings"
+                    tooltip: "Notification settings"
+                    onClicked: KCMUtils.KCMLauncher.openSystemSettings("kcm_notifications")
+                }
+                IconButton {
+                    size: 32
+                    icon: "clear_all"
+                    tooltip: "Clear history"
+                    enabled: history.count > 0
+                    opacity: enabled ? 1 : 0.4
+                    onClicked: history.clear(NotificationManager.Notifications.ClearExpired)
+                }
+            }
+
+            // Do Not Disturb, as an M3 list item with a switch.
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: dndRow.implicitHeight + 16
+                radius: height / 2
+                color: root.dnd ? M3.primaryContainer : M3.container
+                Behavior on color { ColorAnimation { duration: M3.durFast } }
+                RowLayout {
+                    id: dndRow
+                    anchors.fill: parent
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 8
+                    spacing: 10
+                    MIcon {
+                        name: root.dnd ? "do_not_disturb_on" : "notifications_none"
+                        size: 20
+                        color: root.dnd ? M3.textOnPrimaryContainer : M3.textOnSurface
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Text {
+                            text: "Do Not Disturb"
+                            color: root.dnd ? M3.textOnPrimaryContainer : M3.textOnSurface
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                        }
+                        Text {
+                            visible: root.dnd
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: settings.notificationsInhibitedByApplication
+                                ? "Asked for by " + (settings.notificationInhibitionApplications || []).join(", ")
+                                : "Popups are hidden until you turn it off"
+                            color: root.dnd ? M3.textOnPrimaryContainer : M3.textOnSurfaceVariant
+                            opacity: 0.8
+                            font.pixelSize: 12
+                        }
+                    }
+                    M3Switch {
+                        checked: root.dnd
+                        onToggled: on => root.setDnd(on)
+                    }
+                }
+            }
+
+            ListView {
+                id: list
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                clip: true
+                spacing: 4
+                model: history
+                QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+                add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: M3.durFast } }
+                remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: M3.durFast } }
+                displaced: Transition { NumberAnimation { properties: "y"; duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatial } }
+
+                delegate: Rectangle {
+                    id: note
+                    required property var model
+                    required property int index
+                    readonly property bool unreadItem: (model.updated || model.created) > history.lastRead && model.read !== true
+                    width: ListView.view.width - 8
+                    implicitHeight: body.implicitHeight + 20
+                    radius: 16
+                    color: hover.hovered ? M3.containerHigh : M3.container
+                    Behavior on color { ColorAnimation { duration: M3.durFast } }
+
+                    HoverHandler { id: hover }
+                    TapHandler {
+                        enabled: note.model.hasDefaultAction === true
+                        onTapped: history.invokeDefaultAction(history.index(note.index, 0))
+                    }
+
+                    RowLayout {
+                        id: body
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 10
+                        spacing: 10
+
+                        Kirigami.Icon {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.preferredWidth: 32
+                            Layout.preferredHeight: 32
+                            source: note.model.image || note.model.iconName || note.model.applicationIconName || "preferences-desktop-notification-bell"
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: note.model.applicationName || ""
+                                    color: M3.textOnSurfaceVariant
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                }
+                                Rectangle {
+                                    visible: note.unreadItem
+                                    width: 6; height: 6; radius: 3
+                                    color: M3.primary
+                                }
+                                Text {
+                                    text: root.ago(note.model.updated || note.model.created)
+                                    color: M3.textOnSurfaceVariant
+                                    font.pixelSize: 11
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                text: note.model.summary || ""
+                                color: M3.textOnSurface
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: text !== ""
+                                // Bodies may carry markup; show them as plain text.
+                                text: String(note.model.body || "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+                                color: M3.textOnSurfaceVariant
+                                font.pixelSize: 13
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 3
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                            }
+                        }
+                        IconButton {
+                            Layout.alignment: Qt.AlignTop
+                            size: 26
+                            icon: "close"
+                            opacity: hover.hovered ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: M3.durFast } }
+                            tooltip: "Remove"
+                            onClicked: history.close(history.index(note.index, 0))
+                        }
+                    }
+                }
+
+                // Empty state.
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    visible: list.count === 0
+                    spacing: 6
+                    MIcon {
+                        Layout.alignment: Qt.AlignHCenter
+                        name: "notifications_none"
+                        size: 48
+                        color: M3.textOnSurfaceVariant
+                    }
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "No notifications"
+                        color: M3.textOnSurfaceVariant
+                        font.pixelSize: 14
+                    }
+                }
+            }
+        }
+    }
+}

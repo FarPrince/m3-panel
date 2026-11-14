@@ -1,0 +1,4 @@
+# Copies of common/, made by tools/sync-common.sh.
+plasmoids/*/contents/ui/common/
+dist/
+*.qmlc

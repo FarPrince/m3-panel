@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [ { "Name": "m3-panel" } ],
+        "Category": "Multimedia",
+        "Description": "Material 3 Expressive now-playing pill",
+        "Icon": "media-playback-start",
+        "Id": "org.m3.media",
+        "License": "GPL-3.0-or-later",
+        "Name": "M3 Media",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.2"
+}

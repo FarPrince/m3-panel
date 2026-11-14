@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [ { "Name": "m3-panel" } ],
+        "Category": "System Information",
+        "Description": "Material 3 Expressive status icons: network, Bluetooth, volume, microphone, battery and Caps Lock",
+        "Icon": "preferences-system-network",
+        "Id": "org.m3.status",
+        "License": "GPL-3.0-or-later",
+        "Name": "M3 Status Icons",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.2"
+}

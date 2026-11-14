@@ -1,0 +1,46 @@
+// Phones (and tablets) connected through KDE Connect, with the battery level
+// KDE Connect reports. Clicking opens KDE Connect's own widget from the tray.
+import QtQuick
+import org.kde.kdeconnect as KDEConnect
+import "../common"
+
+Row {
+    id: phones
+    property var host
+    property real size: 28
+    readonly property bool shown: devices.count > 0
+    spacing: 0
+    // Lets the Bluetooth icon skip the same phone.
+    onShownChanged: if (host) host.phoneViaKdeConnect = shown
+    onHostChanged: if (host) host.phoneViaKdeConnect = shown
+
+    KDEConnect.DevicesModel {
+        id: devices
+        displayFilter: KDEConnect.DevicesModel.Paired | KDEConnect.DevicesModel.Reachable
+    }
+
+    Repeater {
+        model: devices
+        Row {
+            id: device
+            required property var model
+            readonly property var battery: KDEConnect.DeviceBatteryDbusInterfaceFactory.create(model.deviceId)
+            readonly property bool hasBattery: !!battery && battery.hasBattery
+            readonly property int percent: hasBattery ? battery.charge : -1
+            readonly property bool charging: hasBattery && battery.isCharging
+            readonly property bool tablet: String(model.iconName || "").indexOf("tablet") >= 0
+
+            IconButton {
+                size: phones.size
+                icon: device.tablet ? "tablet_android" : "phone_android"
+                tooltip: device.model.name || "Phone"
+                subText: device.percent < 0 ? "Connected through KDE Connect"
+                    : "Battery " + device.percent + "%" + (device.charging ? ", charging" : "")
+                label: phones.host && phones.host.cfg.bluetoothBattery && device.percent >= 0 ? device.percent + "%" : ""
+                labelIcon: device.charging ? "bolt" : ""
+                labelColor: device.percent <= 15 && !device.charging ? M3.error : M3.textOnSurfaceVariant
+                onClicked: phones.host.openPopup("kdeconnect", "kcm_kdeconnect")
+            }
+        }
+    }
+}

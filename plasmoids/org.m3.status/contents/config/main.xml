@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- Icons in the pill, in order. Known ids: lock, mic, volume, phone, bluetooth, network, battery. -->
+    <entry name="icons" type="StringList"><default>lock,mic,volume,phone,bluetooth,network,battery</default></entry>
+    <!-- Set once the settings page has saved the list, so a removed phone icon stays removed. -->
+    <entry name="phoneAsked" type="Bool"><default>false</default></entry>
+    <!-- Show each connected Bluetooth device as its own icon (headphones, mouse...). -->
+    <entry name="bluetoothDevices" type="Bool"><default>true</default></entry>
+    <!-- Show the battery percentage beside its icon. -->
+    <entry name="batteryPercent" type="Bool"><default>true</default></entry>
+    <entry name="volumePercent" type="Bool"><default>true</default></entry>
+    <!-- Show each connected Bluetooth device's battery level beside its icon, when it reports one. -->
+    <entry name="bluetoothBattery" type="Bool"><default>true</default></entry>
+    <!-- Volume step for the scroll wheel, in percent. -->
+    <entry name="volumeStep" type="Int"><default>5</default></entry>
+  </group>
+</kcfg>

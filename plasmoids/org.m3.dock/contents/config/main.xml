@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- Pinned apps, as TasksModel launcher URLs (applications:foo.desktop, preferred://browser). -->
+    <entry name="launchers" type="StringList"><default>preferred://browser,preferred://filemanager,applications:org.kde.konsole.desktop</default></entry>
+    <!-- Icon size as a share of the panel thickness, in percent. -->
+    <entry name="iconScale" type="Int"><default>62</default></entry>
+    <!-- Only show windows on the current virtual desktop. -->
+    <entry name="currentDesktopOnly" type="Bool"><default>false</default></entry>
+    <!-- Only show windows on the current activity. -->
+    <entry name="currentActivityOnly" type="Bool"><default>true</default></entry>
+    <!-- Only show windows on the panel's own screen. -->
+    <entry name="currentScreenOnly" type="Bool"><default>false</default></entry>
+    <!-- A gap between pinned apps and the other running ones. -->
+    <entry name="separator" type="Bool"><default>true</default></entry>
+  </group>
+</kcfg>
