@@ -6,6 +6,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import QtQml.Models
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.notificationmanager as NotificationManager
@@ -32,7 +33,8 @@ PlasmoidItem {
         showNotifications: true
         sortMode: NotificationManager.Notifications.SortByDate
         sortOrder: Qt.DescendingOrder
-        groupMode: NotificationManager.Notifications.GroupDisabled
+        groupMode: NotificationManager.Notifications.GroupApplicationsFlat
+        groupLimit: 2
         limit: Math.max(5, root.cfg.limit)
         // Anything newer than the last time the list was opened is unread.
         lastRead: root.cfg.lastRead ? new Date(root.cfg.lastRead) : new Date(0)
@@ -262,147 +264,210 @@ PlasmoidItem {
                 remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: M3.durFast } }
                 displaced: Transition { NumberAnimation { properties: "y"; duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatial } }
 
-                delegate: Rectangle {
-                    id: note
-                    required property var model
-                    required property int index
-                    readonly property bool unreadItem: (model.updated || model.created) > root.seenBefore && model.read !== true
-                    width: ListView.view.width - 8
-                    implicitHeight: body.implicitHeight + 16
-                    radius: 12
-                    // A card only answers a click when the app gave it something to
-                    // do (Spectacle's "copied to clipboard" gives nothing), or it
-                    // carries a file, which opens as in Plasma's own list.
-                    readonly property var urls: model.urls || []
-                    readonly property bool clickable: model.hasDefaultAction === true || urls.length > 0
-                    color: hover.hovered && clickable ? M3.containerHigh : M3.container
-                    Behavior on color { ColorAnimation { duration: M3.durFast } }
-
-                    HoverHandler { id: hover; cursorShape: note.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor }
-                    TapHandler {
-                        enabled: note.clickable
-                        onTapped: {
-                            if (note.model.hasDefaultAction === true) note.invoke("");
-                            else { Qt.openUrlExternally(note.urls[0]); root.expanded = false; }
-                        }
-                    }
-                    // Run the default action ("") or a named one. As in Plasma's own
-                    // list, a notification that has been acted on goes (unless the
-                    // app keeps it resident) and the popup closes, since the app
-                    // usually comes forward.
-                    function invoke(name) {
-                        const idx = history.index(index, 0);
-                        if (name === "") history.invokeDefaultAction(idx);
-                        else history.invokeAction(idx, name);
-                        const keep = model.resident === true;
-                        root.expanded = false;
-                        // Last: closing removes this card, and this function with it.
-                        if (!keep) history.close(idx);
-                    }
-
-                    RowLayout {
-                        id: body
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: 8
-                        anchors.leftMargin: 10
-                        spacing: 8
-
-                        Kirigami.Icon {
-                            Layout.alignment: Qt.AlignTop
-                            Layout.topMargin: 2
-                            Layout.preferredWidth: 24
-                            Layout.preferredHeight: 24
-                            source: note.model.image || note.model.iconName || note.model.applicationIconName || "preferences-desktop-notification-bell"
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 0
+                // Grouped by app, as Plasma's own list is: each app with more than
+                // one notification gets a heading row (the model's group row),
+                // and only its newest two show until the heading is expanded.
+                delegate: DelegateChooser {
+                    role: "isGroup"
+                    DelegateChoice {
+                        roleValue: true
+                        delegate: Item {
+                            id: group
+                            required property var model
+                            required property int index
+                            readonly property bool expanded: model.isGroupExpanded === true
+                            readonly property int hiddenCount: (model.groupChildrenCount || 0) - (model.expandedGroupChildrenCount || 0)
+                            width: ListView.view.width - 8
+                            // A little air above every heading but the first.
+                            implicitHeight: 28 + (index > 0 ? 6 : 0)
+                            HoverHandler { id: groupHover }
                             RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 6
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                height: 28
+                                anchors.leftMargin: 10
+                                spacing: 8
+                                Kirigami.Icon {
+                                    Layout.preferredWidth: 16
+                                    Layout.preferredHeight: 16
+                                    source: group.model.applicationIconName || "preferences-desktop-notification-bell"
+                                }
                                 Text {
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
-                                    text: note.model.applicationName || ""
+                                    text: (group.model.applicationName || "") + "  ·  " + (group.model.groupChildrenCount || 0)
                                     color: M3.textOnSurfaceVariant
                                     font.pointSize: root.pt * 0.85
-                                    font.weight: Font.Medium
+                                    font.weight: Font.DemiBold
                                 }
-                                Rectangle {
-                                    visible: note.unreadItem
-                                    width: 6; height: 6; radius: 3
-                                    color: M3.primary
+                                PopupButton {
+                                    visible: group.expanded || group.hiddenCount > 0
+                                    size: 24
+                                    text: group.expanded ? "Show fewer" : group.hiddenCount + " more"
+                                    onClicked: history.setData(history.index(group.index, 0), !group.expanded,
+                                                               NotificationManager.Notifications.IsGroupExpandedRole)
                                 }
-                                // The close button takes the time's place on hover, so
-                                // the card keeps no empty column for it.
-                                Item {
-                                    implicitWidth: Math.max(time.implicitWidth, closeBtn.width)
-                                    implicitHeight: time.implicitHeight
+                                IconButton {
+                                    size: 22
+                                    icon: "clear_all"
+                                    tooltip: "Clear all from " + (group.model.applicationName || "this app")
+                                    opacity: groupHover.hovered ? 1 : 0
+                                    enabled: groupHover.hovered
+                                    Behavior on opacity { NumberAnimation { duration: M3.durFast } }
+                                    // Closing the group row closes every notification in it.
+                                    onClicked: history.close(history.index(group.index, 0))
+                                }
+                            }
+                        }
+                    }
+                    DelegateChoice {
+                        delegate: Rectangle {
+                            id: note
+                            required property var model
+                            required property int index
+                            readonly property bool unreadItem: (model.updated || model.created) > root.seenBefore && model.read !== true
+                            width: ListView.view.width - 8
+                            implicitHeight: body.implicitHeight + 16
+                            radius: 12
+                            // A card only answers a click when the app gave it something to
+                            // do (Spectacle's "copied to clipboard" gives nothing), or it
+                            // carries a file, which opens as in Plasma's own list.
+                            readonly property var urls: model.urls || []
+                            readonly property bool clickable: model.hasDefaultAction === true || urls.length > 0
+                            color: hover.hovered && clickable ? M3.containerHigh : M3.container
+                            Behavior on color { ColorAnimation { duration: M3.durFast } }
+
+                            HoverHandler { id: hover; cursorShape: note.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                            TapHandler {
+                                enabled: note.clickable
+                                onTapped: {
+                                    if (note.model.hasDefaultAction === true) note.invoke("");
+                                    else { Qt.openUrlExternally(note.urls[0]); root.expanded = false; }
+                                }
+                            }
+                            // Run the default action ("") or a named one. As in Plasma's own
+                            // list, a notification that has been acted on goes (unless the
+                            // app keeps it resident) and the popup closes, since the app
+                            // usually comes forward.
+                            function invoke(name) {
+                                const idx = history.index(index, 0);
+                                if (name === "") history.invokeDefaultAction(idx);
+                                else history.invokeAction(idx, name);
+                                const keep = model.resident === true;
+                                root.expanded = false;
+                                // Last: closing removes this card, and this function with it.
+                                if (!keep) history.close(idx);
+                            }
+
+                            RowLayout {
+                                id: body
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 8
+                                anchors.leftMargin: 10
+                                spacing: 8
+
+                                Kirigami.Icon {
+                                    // Under a heading the app's icon is already there;
+                                    // keep only a notification's own picture.
+                                    visible: !note.model.isInGroup || !!note.model.image
+                                    Layout.alignment: Qt.AlignTop
+                                    Layout.topMargin: 2
+                                    Layout.preferredWidth: 24
+                                    Layout.preferredHeight: 24
+                                    source: note.model.image || note.model.iconName || note.model.applicationIconName || "preferences-desktop-notification-bell"
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            text: note.model.isInGroup ? "" : note.model.applicationName || ""
+                                            color: M3.textOnSurfaceVariant
+                                            font.pointSize: root.pt * 0.85
+                                            font.weight: Font.Medium
+                                        }
+                                        Rectangle {
+                                            visible: note.unreadItem
+                                            width: 6; height: 6; radius: 3
+                                            color: M3.primary
+                                        }
+                                        // The close button takes the time's place on hover, so
+                                        // the card keeps no empty column for it.
+                                        Item {
+                                            implicitWidth: Math.max(time.implicitWidth, closeBtn.width)
+                                            implicitHeight: time.implicitHeight
+                                            Text {
+                                                id: time
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: root.ago(note.model.updated || note.model.created)
+                                                color: M3.textOnSurfaceVariant
+                                                font.pointSize: root.pt * 0.85
+                                                opacity: hover.hovered ? 0 : 1
+                                                Behavior on opacity { NumberAnimation { duration: M3.durFast } }
+                                            }
+                                            IconButton {
+                                                id: closeBtn
+                                                anchors.right: parent.right
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                size: 22
+                                                icon: "close"
+                                                opacity: hover.hovered ? 1 : 0
+                                                enabled: hover.hovered
+                                                Behavior on opacity { NumberAnimation { duration: M3.durFast } }
+                                                tooltip: "Remove"
+                                                onClicked: history.close(history.index(note.index, 0))
+                                            }
+                                        }
+                                    }
                                     Text {
-                                        id: time
-                                        anchors.right: parent.right
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: root.ago(note.model.updated || note.model.created)
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                        text: note.model.summary || ""
+                                        color: M3.textOnSurface
+                                        font.pointSize: root.pt
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        visible: text !== ""
+                                        // Bodies may carry markup; show them as plain text.
+                                        text: root.plain(note.model.body)
                                         color: M3.textOnSurfaceVariant
-                                        font.pointSize: root.pt * 0.85
-                                        opacity: hover.hovered ? 0 : 1
-                                        Behavior on opacity { NumberAnimation { duration: M3.durFast } }
+                                        font.pointSize: root.pt * 0.92
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 3
+                                        elide: Text.ElideRight
+                                        textFormat: Text.PlainText
                                     }
-                                    IconButton {
-                                        id: closeBtn
-                                        anchors.right: parent.right
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        size: 22
-                                        icon: "close"
-                                        opacity: hover.hovered ? 1 : 0
-                                        enabled: hover.hovered
-                                        Behavior on opacity { NumberAnimation { duration: M3.durFast } }
-                                        tooltip: "Remove"
-                                        onClicked: history.close(history.index(note.index, 0))
-                                    }
-                                }
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                                text: note.model.summary || ""
-                                color: M3.textOnSurface
-                                font.pointSize: root.pt
-                                font.weight: Font.DemiBold
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                visible: text !== ""
-                                // Bodies may carry markup; show them as plain text.
-                                text: root.plain(note.model.body)
-                                color: M3.textOnSurfaceVariant
-                                font.pointSize: root.pt * 0.92
-                                wrapMode: Text.Wrap
-                                maximumLineCount: 3
-                                elide: Text.ElideRight
-                                textFormat: Text.PlainText
-                            }
-                            // The app's own buttons ("Reply", "Mark as read"…), as
-                            // Plasma's notifications show them.
-                            Flow {
-                                Layout.fillWidth: true
-                                Layout.topMargin: 6
-                                visible: actions.count > 0
-                                spacing: 6
-                                Repeater {
-                                    id: actions
-                                    model: note.model.actionNames || []
-                                    // A MouseArea button: it takes the click for itself,
-                                    // where a TapHandler here also fired the card's own.
-                                    PopupButton {
-                                        required property string modelData
-                                        required property int index
-                                        size: 28
-                                        tone: "tonal"
-                                        text: (note.model.actionLabels || [])[index] || modelData
-                                        onClicked: note.invoke(modelData)
+                                    // The app's own buttons ("Reply", "Mark as read"…), as
+                                    // Plasma's notifications show them.
+                                    Flow {
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: 6
+                                        visible: actions.count > 0
+                                        spacing: 6
+                                        Repeater {
+                                            id: actions
+                                            model: note.model.actionNames || []
+                                            // A MouseArea button: it takes the click for itself,
+                                            // where a TapHandler here also fired the card's own.
+                                            PopupButton {
+                                                required property string modelData
+                                                required property int index
+                                                size: 28
+                                                tone: "tonal"
+                                                text: (note.model.actionLabels || [])[index] || modelData
+                                                onClicked: note.invoke(modelData)
+                                            }
+                                        }
                                     }
                                 }
                             }

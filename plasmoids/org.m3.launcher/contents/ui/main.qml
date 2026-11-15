@@ -23,10 +23,14 @@ PlasmoidItem {
     readonly property real slot: M3.slot(thickness)
 
     // The RPM puts `m3-launcher` on PATH and its `toggle` starts the launcher
-    // if needed. Without it, talk to a launcher run from its source folder.
+    // if needed. Without it, find a running launcher wherever it was started
+    // from (Quickshell lists each instance's PID, then its config path) and
+    // talk to that one, rather than guessing where its source folder is.
     readonly property string command: cfg.command
         || "if command -v m3-launcher >/dev/null; then m3-launcher toggle; "
-         + "else qs -p \"$HOME/Downloads/m3-launcher\" ipc call launcher toggle; fi"
+         + "else pid=$(qs list --all 2>/dev/null | awk '/Process ID:/ { pid = $3 } "
+         + "/Config path:.*m3-launcher/ { print pid; exit }'); "
+         + "[ -n \"$pid\" ] && qs ipc --pid \"$pid\" call launcher toggle; fi"
 
     P5Support.DataSource {
         id: exec

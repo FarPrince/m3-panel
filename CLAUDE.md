@@ -33,6 +33,7 @@ Material 3 Expressive panel widgets (plasmoids) for KDE Plasma 6, after caelesti
   - TasksModel's `filterHidden` means "hide minimised windows", so the dock leaves it off: with it on, minimising the focused app took its window and dot off the dock.
   - A MouseArea counts the second press of a double-click as another click unless `doubleClicked` is handled, so the dock's tiles handle it with an empty function.
   - A TapHandler inside another item's TapHandler doesn't take the click for itself: both fire. Use a MouseArea button (`PopupButton`, `IconButton`) inside a clickable card.
+  - With `groupMode: GroupApplicationsFlat`, the notification history is one flat list: an app's group row (`isGroup`) is followed by its notifications (`isInGroup`), each carrying the group's `groupChildrenCount`, `expandedGroupChildrenCount` and `isGroupExpanded`. Expand with `setData(index, true, IsGroupExpandedRole)` on the group row; `close()` on the group row closes all of it. A test outside plasmashell gets its own notification server on a private bus (`dbus-run-session`, and use `console.warn`: Fedora drops `console.log`).
   - A PlasmoidItem with no `toolTipMainText` shows its name and description as a tooltip over the whole widget, on top of any inner tooltips. Set both tooltip texts to `""` when the widget's parts have their own.
 - Comments explain why, in plain sentences, with British spelling.
 
