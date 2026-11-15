@@ -278,8 +278,12 @@ PlasmoidItem {
                             readonly property bool expanded: model.isGroupExpanded === true
                             readonly property int hiddenCount: (model.groupChildrenCount || 0) - (model.expandedGroupChildrenCount || 0)
                             width: ListView.view.width - 8
+                            // The history's row limit counts headings too, so the cut
+                            // can leave a heading last with nothing under it; hide it.
+                            readonly property bool orphan: index === ListView.view.count - 1
+                            visible: !orphan
                             // A little air above every heading but the first.
-                            implicitHeight: 28 + (index > 0 ? 6 : 0)
+                            implicitHeight: orphan ? 0 : 28 + (index > 0 ? 6 : 0)
                             HoverHandler { id: groupHover }
                             RowLayout {
                                 anchors.left: parent.left
@@ -334,6 +338,8 @@ PlasmoidItem {
                             // do (Spectacle's "copied to clipboard" gives nothing), or it
                             // carries a file, which opens as in Plasma's own list.
                             readonly property var urls: model.urls || []
+                            // Under a heading the title moves up to the app name's line.
+                            readonly property bool titleUp: model.isInGroup === true && !!model.summary
                             readonly property bool clickable: model.hasDefaultAction === true || urls.length > 0
                             color: hover.hovered && clickable ? M3.containerHigh : M3.container
                             Behavior on color { ColorAnimation { duration: M3.durFast } }
@@ -371,8 +377,9 @@ PlasmoidItem {
 
                                 Kirigami.Icon {
                                     // Under a heading the app's icon is already there;
-                                    // keep only a notification's own picture.
+                                    // keep only a notification's own picture or icon.
                                     visible: !note.model.isInGroup || !!note.model.image
+                                             || (!!note.model.iconName && note.model.iconName !== note.model.applicationIconName)
                                     Layout.alignment: Qt.AlignTop
                                     Layout.topMargin: 2
                                     Layout.preferredWidth: 24
@@ -385,13 +392,16 @@ PlasmoidItem {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: 6
+                                        // Under a heading the app's name is already there, so
+                                        // the title takes its line instead of leaving it blank.
+                                        // Without a title the name stays, so the line is never empty.
                                         Text {
                                             Layout.fillWidth: true
                                             elide: Text.ElideRight
-                                            text: note.model.isInGroup ? "" : note.model.applicationName || ""
-                                            color: M3.textOnSurfaceVariant
-                                            font.pointSize: root.pt * 0.85
-                                            font.weight: Font.Medium
+                                            text: note.titleUp ? note.model.summary : note.model.applicationName || ""
+                                            color: note.titleUp ? M3.textOnSurface : M3.textOnSurfaceVariant
+                                            font.pointSize: note.titleUp ? root.pt : root.pt * 0.85
+                                            font.weight: note.titleUp ? Font.DemiBold : Font.Medium
                                         }
                                         Rectangle {
                                             visible: note.unreadItem
@@ -428,6 +438,7 @@ PlasmoidItem {
                                         }
                                     }
                                     Text {
+                                        visible: !note.titleUp && text !== ""
                                         Layout.fillWidth: true
                                         elide: Text.ElideRight
                                         text: note.model.summary || ""
