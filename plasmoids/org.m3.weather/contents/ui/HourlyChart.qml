@@ -127,9 +127,6 @@ Item {
         // Open-Meteo rounds to 0.1 mm / 0.01 in; less than that reads as a trace.
         return imperial ? (v < 0.01 ? "<0.01" : v.toFixed(2)) + " in" : (v < 0.1 ? "<0.1" : v.toFixed(1)) + " mm";
     }
-    function compass(deg) {
-        return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(((deg % 360) + 360) % 360 / 45) % 8];
-    }
 
     // ---- readout ------------------------------------------------------------
 
@@ -170,20 +167,21 @@ Item {
         }
         Text {
             id: details
-            // Spelt out when there is room, else without the words and the
+            // Spelt out when there is room, else without "Rain" and the
             // amount, so a narrow popup still shows every hour's temperature.
+            // The wind's direction is the arrow after this text.
             readonly property string full: {
                 const c = chart.cur;
                 if (!c || !chart.source) return "";
                 const a = chart.amount(c.precip);
                 return Math.round(c.temp) + "°  ·  Rain " + Math.round(c.pop) + "%" + (a ? ", " + a : "")
-                    + "  ·  Wind " + Math.round(c.wind) + " " + chart.source.windUnit + " " + chart.compass(c.windDir);
+                    + "  ·  " + Math.round(c.wind) + " " + chart.source.windUnit;
             }
             readonly property string brief: {
                 const c = chart.cur;
                 if (!c || !chart.source) return "";
                 return Math.round(c.temp) + "° · " + Math.round(c.pop) + "% · "
-                    + Math.round(c.wind) + " " + chart.source.windUnit + " " + chart.compass(c.windDir);
+                    + Math.round(c.wind) + " " + chart.source.windUnit;
             }
             TextMetrics { id: fullWidth; font: details.font; text: details.full }
             Layout.fillWidth: true
@@ -193,7 +191,18 @@ Item {
             font.pixelSize: Math.round(chart.fontPx * 1.1)
             // Measured against the row, not this text's own width, which
             // follows the text chosen here.
-            text: fullWidth.advanceWidth <= readout.width - hourText.width - readout.spacing ? full : brief
+            text: fullWidth.advanceWidth <= readout.width - hourText.width - windArrow.width - readout.spacing * 2 ? full : brief
+        }
+        // Where the wind blows to, as in the columns below (the reported
+        // direction is where it comes from).
+        MIcon {
+            id: windArrow
+            Layout.leftMargin: 2 - readout.spacing
+            visible: !!chart.cur
+            name: "navigation"
+            size: Math.round(chart.fontPx * 1.25)
+            rotation: chart.cur ? (chart.cur.windDir || 0) + 180 : 0
+            color: chart.label
         }
     }
 
