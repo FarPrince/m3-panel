@@ -14,6 +14,7 @@ KCM.SimpleKCM {
     property alias cfg_currentActivityOnly: currentActivityOnly.checked
     property alias cfg_currentScreenOnly: currentScreenOnly.checked
     property alias cfg_separator: separator.checked
+    property alias cfg_separatorSize: separatorSize.value
 
     // Reads (never writes) the pins of KDE's own task manager. It looks in the
     // current panel layout first, then in the newest copy of it under
@@ -82,6 +83,15 @@ KCM.SimpleKCM {
             valueFromText: t => parseInt(t)
         }
         QQC2.CheckBox { id: separator; text: "Gap between pinned and other apps" }
+        QQC2.SpinBox {
+            id: separatorSize
+            Kirigami.FormData.label: "Gap size:"
+            enabled: separator.checked
+            // A share of the pill's content size, so the gap scales with the panel.
+            from: 5; to: 300; stepSize: 5
+            textFromValue: v => v + "%"
+            valueFromText: t => parseInt(t)
+        }
 
         Item { Kirigami.FormData.isSection: true }
 

@@ -15,6 +15,36 @@ Rectangle {
     readonly property bool idle: !timer.running && !timer.paused
 
     implicitHeight: body.implicitHeight + Kirigami.Units.largeSpacing * 2
+
+    // Starting the timer folds the preset chips away and slides the buttons up,
+    // while +1 min and reset grow out beside start/pause; resetting reverses
+    // it. Everything eases rather than jumping, so the card's height (and the
+    // rail below it) moves smoothly too.
+    property real chipsShown: idle ? 1 : 0
+    Behavior on chipsShown { NumberAnimation { duration: M3.durMedium; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.effects } }
+
+    // A button that grows in from the left, its slot widening as it does.
+    component Grow: Item {
+        id: grow
+        property bool shown
+        property real gap: 4
+        default property alias content: holder.data
+        property real f: shown ? 1 : 0
+        Behavior on f { NumberAnimation { duration: M3.durMedium; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatialFast } }
+        readonly property real k: Math.max(0, f)   // the curve dips below 0 on its way out
+        visible: k > 0.001
+        Layout.preferredWidth: (holder.width + gap) * k
+        Layout.preferredHeight: holder.height
+        Item {
+            id: holder
+            x: grow.gap
+            width: childrenRect.width
+            height: childrenRect.height
+            opacity: Math.min(1, grow.k)
+            scale: 0.5 + 0.5 * grow.k
+            transformOrigin: Item.Left
+        }
+    }
     radius: Kirigami.Units.gridUnit
     color: M3.container
 
@@ -63,9 +93,11 @@ Rectangle {
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: Kirigami.Units.smallSpacing
+            // No spacing: the chips' slot carries its own gap, so it folds to nothing.
+            spacing: 0
 
             Text {
+                Layout.bottomMargin: Kirigami.Units.smallSpacing
                 text: "Timer"
                 color: M3.primary
                 font.pointSize: card.pt * 0.85
@@ -73,10 +105,19 @@ Rectangle {
             }
 
             // Lengths to pick while idle, sharing one line; once started, +1 min instead.
-            RowLayout {
+            Item {
                 Layout.fillWidth: true
+                Layout.preferredHeight: (chips.implicitHeight + Kirigami.Units.smallSpacing) * card.chipsShown
+                visible: card.chipsShown > 0.001
+                clip: true
+              RowLayout {
+                id: chips
+                width: parent.width
                 spacing: 3
-                visible: card.idle
+                // Fade faster than the slot folds, so they're gone before the buttons pass.
+                opacity: card.chipsShown * card.chipsShown
+                scale: 0.9 + 0.1 * card.chipsShown
+                transformOrigin: Item.Top
                 Repeater {
                     model: [1, 5, 10, 25]
                     Rectangle {
@@ -101,10 +142,14 @@ Rectangle {
                         MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: card.timer.set(chip.modelData) }
                     }
                 }
+              }
             }
 
             RowLayout {
-                spacing: 4
+                // Fills the column so it keeps its width once the chips fold away;
+                // otherwise the whole column slid sideways.
+                Layout.fillWidth: true
+                spacing: 0
                 PopupButton {
                     tone: "filled"
                     icon: card.timer.running ? "pause" : "play_arrow"
@@ -114,22 +159,29 @@ Rectangle {
                     enabled: card.timer.total > 0
                     onClicked: card.timer.running ? card.timer.pause() : card.timer.start()
                 }
-                PopupButton {
-                    visible: !card.idle
-                    tone: "tonal"
-                    icon: "more_time"
-                    size: Kirigami.Units.gridUnit * 1.9
-                    tooltip: "Add a minute"
-                    onClicked: card.timer.add(1)
+                Grow {
+                    shown: !card.idle
+                    PopupButton {
+                        tone: "tonal"
+                        icon: "more_time"
+                        size: Kirigami.Units.gridUnit * 1.9
+                        tooltip: "Add a minute"
+                        onClicked: card.timer.add(1)
+                    }
                 }
-                PopupButton {
-                    visible: !card.idle || card.timer.finished
-                    tone: "tonal"
-                    icon: "restart_alt"
-                    size: Kirigami.Units.gridUnit * 1.9
-                    tooltip: "Reset"
-                    onClicked: card.timer.reset()
+                Grow {
+                    shown: !card.idle || card.timer.finished
+                    PopupButton {
+                        tone: "tonal"
+                        icon: "restart_alt"
+                        size: Kirigami.Units.gridUnit * 1.9
+                        tooltip: "Reset"
+                        onClicked: card.timer.reset()
+                    }
                 }
+                // Takes the spare width: a layout whose children all have fixed
+                // widths can't stretch, so fillWidth above wouldn't hold.
+                Item { Layout.fillWidth: true }
             }
         }
     }

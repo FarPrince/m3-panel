@@ -274,7 +274,7 @@ PlasmoidItem {
     readonly property real slot: M3.slot(thickness)
     readonly property int iconSize: Math.round(thickness * Math.max(40, Math.min(90, cfg.iconScale)) / 100)
     readonly property int cell: iconSize + Math.round(slot * 0.36)
-    readonly property int gap: cfg.separator ? Math.round(slot * 0.3) : 0
+    readonly property int gap: cfg.separator ? Math.round(slot * Math.max(0, Math.min(300, cfg.separatorSize)) / 100) : 0
 
     // Row being dragged to a new place, or -1.
     property int dragRow: -1

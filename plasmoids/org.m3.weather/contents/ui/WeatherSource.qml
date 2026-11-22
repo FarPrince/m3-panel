@@ -13,13 +13,14 @@ QtObject {
     property bool enabled: true
 
     property var current: null     // { temp, feels, humidity, wind, code, isDay }
-    property var hourly: []        // next 24 h: [{ hour, temp, pop, code, isDay }]
+    property var hourly: []        // next 24 h: [{ hour, temp, pop, precip, wind, windDir, code, isDay }]
     property var daily: []         // 7 days: [{ date, code, max, min, pop }]
     property string error: ""
     property bool loading: false
     property date updated
 
     readonly property string windUnit: imperial ? "mph" : "km/h"
+    readonly property string precipUnit: imperial ? "in" : "mm"
 
     // WMO weather code → [label, day icon, night icon] (Material Icons names).
     readonly property var codes: ({
@@ -36,7 +37,12 @@ QtObject {
         95: ["Thunderstorm", "flash_on", "flash_on"], 96: ["Thunderstorm, hail", "flash_on", "flash_on"], 99: ["Thunderstorm, hail", "flash_on", "flash_on"]
     })
 
-    function label(code) { return (codes[code] || ["Unknown"])[0]; }
+    // Clear skies read as "Sunny" by day; pass isDay where it is known.
+    function label(code, isDay) {
+        if (isDay !== false && code === 0) return "Sunny";
+        if (isDay !== false && code === 1) return "Mostly sunny";
+        return (codes[code] || ["Unknown"])[0];
+    }
     function icon(code, isDay) { const c = codes[code]; return c ? (isDay === false ? c[2] : c[1]) : "help_outline"; }
 
     function parse(d) {
@@ -52,7 +58,8 @@ QtObject {
         const h = [];
         for (let i = start; i < Math.min(start + 24, d.hourly.time.length); i++)
             h.push({ hour: parseInt(d.hourly.time[i].slice(11, 13)), temp: d.hourly.temperature_2m[i],
-                     pop: d.hourly.precipitation_probability[i] || 0, code: d.hourly.weather_code[i], isDay: d.hourly.is_day[i] === 1 });
+                     pop: d.hourly.precipitation_probability[i] || 0, precip: d.hourly.precipitation[i] || 0,
+                     wind: d.hourly.wind_speed_10m[i] || 0, windDir: d.hourly.wind_direction_10m[i] || 0, code: d.hourly.weather_code[i], isDay: d.hourly.is_day[i] === 1 });
         hourly = h;
         daily = d.daily.time.map((t, i) => ({
             date: new Date(t + "T12:00:00"), code: d.daily.weather_code[i], max: d.daily.temperature_2m_max[i],
@@ -66,9 +73,9 @@ QtObject {
         if (!enabled) return;
         const url = "https://api.open-meteo.com/v1/forecast?latitude=" + latitude + "&longitude=" + longitude
             + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day"
-            + "&hourly=temperature_2m,precipitation_probability,weather_code,is_day"
+            + "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,is_day"
             + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-            + (imperial ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "")
+            + (imperial ? "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch" : "")
             + "&timezone=auto&forecast_days=7";
         const xhr = new XMLHttpRequest();
         // Answers to an older place or unit setting are dropped, so a slow

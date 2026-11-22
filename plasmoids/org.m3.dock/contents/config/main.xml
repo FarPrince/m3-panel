@@ -16,5 +16,7 @@
     <entry name="currentScreenOnly" type="Bool"><default>false</default></entry>
     <!-- A gap between pinned apps and the other running ones. -->
     <entry name="separator" type="Bool"><default>true</default></entry>
+    <!-- Size of that gap as a share of the pill's content size, in percent. -->
+    <entry name="separatorSize" type="Int"><default>30</default></entry>
   </group>
 </kcfg>

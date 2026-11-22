@@ -42,7 +42,7 @@ PlasmoidItem {
         imperial: root.cfg.units === "imperial"
     }
 
-    toolTipMainText: !hasPlace ? "Weather" : now ? deg(now.temp) + " " + weather.label(now.code) : cfg.place
+    toolTipMainText: !hasPlace ? "Weather" : now ? deg(now.temp) + " " + weather.label(now.code, now.isDay) : cfg.place
     toolTipSubText: !hasPlace ? "Click to choose a place"
         : now ? cfg.place + (weather.daily.length ? "\nHigh " + deg(weather.daily[0].max) + ", low " + deg(weather.daily[0].min) : "")
                 + (weather.error ? "\n" + weather.error + " (showing the last reading)" : "")
@@ -92,7 +92,7 @@ PlasmoidItem {
                 rightPadding: 4
                 color: M3.textOnSurfaceVariant
                 font.pixelSize: Math.round(root.slot * 0.42)
-                text: root.now ? weather.label(root.now.code) : ""
+                text: root.now ? weather.label(root.now.code, root.now.isDay) : ""
             }
         }
 
@@ -110,7 +110,7 @@ PlasmoidItem {
     fullRepresentation: Item {
         id: card
         Layout.preferredWidth: Kirigami.Units.gridUnit * 22
-        Layout.preferredHeight: Kirigami.Units.gridUnit * (root.cfg.showHourly ? 19 : 12)
+        Layout.preferredHeight: Kirigami.Units.gridUnit * (root.cfg.showHourly ? 23 : 12)
         Layout.minimumWidth: Kirigami.Units.gridUnit * 16
         Layout.minimumHeight: Kirigami.Units.gridUnit * 10
 
@@ -206,7 +206,7 @@ PlasmoidItem {
                     spacing: 2
                     Text {
                         Layout.fillWidth: true
-                        text: root.now ? weather.label(root.now.code) : ""
+                        text: root.now ? weather.label(root.now.code, root.now.isDay) : ""
                         color: M3.textOnSurface
                         font.pointSize: root.pt * 1.15
                         font.weight: Font.Medium
@@ -242,6 +242,7 @@ PlasmoidItem {
                 Layout.fillHeight: true
                 visible: root.cfg.showHourly && weather.hourly.length > 1
                 points: weather.hourly
+                source: weather
                 rain: root.tertiary
             }
             Item { Layout.fillHeight: true; visible: !(root.cfg.showHourly && weather.hourly.length > 1) }
