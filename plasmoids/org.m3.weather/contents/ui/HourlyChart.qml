@@ -5,7 +5,11 @@
 // every hour's condition ("Light rain", "Sunny") can be read, not just the
 // labelled ones. The canvas only repaints when the data, colours or size
 // change; the picked hour's guide and dot are separate items, so pointing at
-// the chart moves them without redrawing the curve.
+// the chart moves them without redrawing the curve. They glide from hour to
+// hour, the dot riding the curve, and the line above slides to the new hour.
+// When the chart gets short it drops the wind row first, then the rain row,
+// then the icons; main.qml hides it once even that doesn't fit
+// (minimumHeight).
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -23,7 +27,7 @@ Item {
     // False while the popup is closed. A hidden window doesn't always send the
     // pointer's leave event, so the picked hour is dropped here as well.
     property bool active: true
-    onActiveChanged: if (!active) picked = -1
+    onActiveChanged: { if (!active) picked = -1; syncReadout(); }
 
     readonly property real gu: Kirigami.Units.gridUnit
     readonly property int fontPx: Math.round(gu * 0.62)
@@ -40,7 +44,40 @@ Item {
     // -1 while nothing is pointed at; the readout then shows the first hour.
     property int picked: -1
     readonly property int shown: picked >= 0 && picked < count ? picked : 0
-    readonly property var cur: count > 0 ? points[shown] : null
+    // The hour the readout shows. It trails `shown` by half a slide, so the
+    // text swaps while it is out of sight (see readoutSlide).
+    property int readIndex: 0
+    readonly property var cur: count > 0 ? points[Math.min(readIndex, count - 1)] : null
+    onShownChanged: syncReadout()
+    function syncReadout() {
+        if (!active) {                       // closed: no one to see a slide
+            readoutSlide.stop();
+            readIndex = shown;
+            readoutShift.x = 0;
+            readout.opacity = 1;
+            return;
+        }
+        const d = Math.sign(shown - readIndex);
+        // A slide the same way is already under way: it picks up the latest
+        // hour when it swaps, or catches up when it finishes.
+        if (d === 0 || readoutSlide.running && readoutSlide.dir === d) return;
+        readoutSlide.dir = d;
+        readoutSlide.restart();
+    }
+
+    // Where the guide and dot are, in hours: eases to the picked hour, so
+    // they glide rather than jump. A fresh pick (nothing shown before) jumps.
+    property real pos: 0
+    Behavior on pos {
+        id: glide
+        NumberAnimation { duration: M3.durFast; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.effects }
+    }
+    onPickedChanged: {
+        if (picked < 0) return;              // stay put while the guide fades out
+        glide.enabled = guide.opacity > 0;
+        pos = picked;
+        glide.enabled = true;
+    }
 
     // Row heights, shared by the canvas (which draws in the band between the
     // icons and the columns' bottom stacks) and the columns.
@@ -49,14 +86,39 @@ Item {
     readonly property real rainH: fontPx * 2.3
     readonly property real windH: gu * 1.0
     readonly property real hourH: fontPx * 1.5
-    readonly property real bandTop: readoutH + iconH + fontPx + 6
-    readonly property real bandBottom: height - rainH - windH - hourH - 4
+    readonly property real tempH: fontPx + 6     // the temperature labels over the curve
+    readonly property real bandMin: gu * 2     // below this the curve is too flat to read
+    // The smallest height that still shows the readout, a curve and the hours.
+    readonly property real minimumHeight: readoutH + tempH + bandMin + hourH + 4
+    // Rows that fit, dropped in this order as the chart gets shorter.
+    readonly property bool showWind: height >= minimumHeight + iconH + rainH + windH
+    readonly property bool showRain: height >= minimumHeight + iconH + rainH
+    readonly property bool showIcons: height >= minimumHeight + iconH
+    readonly property real bandTop: readoutH + (showIcons ? iconH : 0) + tempH
+    readonly property real bandBottom: height - (showRain ? rainH : 0) - (showWind ? windH : 0) - hourH - 4
 
     // The curve's vertical scale, worked out once per data change and shared by
     // the canvas and the picked hour's dot.
     readonly property real lo: count ? Math.min.apply(null, points.map(v => v.temp)) : 0
     readonly property real hi: count ? Math.max.apply(null, points.map(v => v.temp)) : 0
     function yOf(t) { return bandBottom - 6 - (hi === lo ? 0.5 : (t - lo) / (hi - lo)) * (bandBottom - bandTop - 12); }
+
+    // The dot's height at a fractional hour, on the drawn curve itself: each
+    // segment is a cubic with both control points at the segment's middle x,
+    // so solve its x for the curve parameter (a few Newton steps), then take y.
+    function curveY(at) {
+        if (count < 1) return 0;
+        const f = Math.max(0, Math.min(count - 1, at)), i = Math.min(Math.floor(f), count - 2);
+        if (i < 0) return yOf(points[0].temp);
+        const u = f - i;
+        let t = u;
+        for (let k = 0; k < 4; k++) {
+            const d = 1.5 - 3 * t + 3 * t * t;   // dx/dt, never below 0.75
+            t = Math.max(0, Math.min(1, t - (1.5 * t - 1.5 * t * t + t * t * t - u) / d));
+        }
+        const y0 = yOf(points[i].temp), y1 = yOf(points[i + 1].temp);
+        return y0 + (y1 - y0) * (3 * t * t - 2 * t * t * t);
+    }
 
     function hh(h) { return (h < 10 ? "0" : "") + h; }
     function amount(v) {
@@ -76,7 +138,28 @@ Item {
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: chart.readoutH
         spacing: Kirigami.Units.smallSpacing * 2
+        transform: Translate { id: readoutShift }
+
+        // Out towards where the pointer came from, swap, in from where it went.
+        SequentialAnimation {
+            id: readoutSlide
+            property int dir: 1
+            onFinished: chart.syncReadout()
+            ParallelAnimation {
+                NumberAnimation { target: readoutShift; property: "x"; to: -6 * readoutSlide.dir; duration: 70; easing.type: Easing.InCubic }
+                NumberAnimation { target: readout; property: "opacity"; to: 0; duration: 70 }
+            }
+            ScriptAction { script: { chart.readIndex = chart.shown; readoutShift.x = 6 * readoutSlide.dir; } }
+            ParallelAnimation {
+                NumberAnimation { target: readoutShift; property: "x"; to: 0; duration: M3.durFast; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.effects }
+                NumberAnimation { target: readout; property: "opacity"; to: 1; duration: M3.durFast }
+            }
+        }
+
         Text {
+            id: hourText
+            Layout.maximumWidth: readout.width * 0.55
+            elide: Text.ElideRight
             // The first forecast hour, not "Now": its numbers are a forecast and can
             // differ from the current reading in the header.
             text: !chart.cur ? "" : chart.hh(chart.cur.hour) + ":00"
@@ -86,18 +169,31 @@ Item {
             font.weight: Font.Medium
         }
         Text {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignRight
-            elide: Text.ElideLeft
-            color: chart.label
-            font.pixelSize: Math.round(chart.fontPx * 1.1)
-            text: {
+            id: details
+            // Spelt out when there is room, else without the words and the
+            // amount, so a narrow popup still shows every hour's temperature.
+            readonly property string full: {
                 const c = chart.cur;
                 if (!c || !chart.source) return "";
                 const a = chart.amount(c.precip);
                 return Math.round(c.temp) + "°  ·  Rain " + Math.round(c.pop) + "%" + (a ? ", " + a : "")
                     + "  ·  Wind " + Math.round(c.wind) + " " + chart.source.windUnit + " " + chart.compass(c.windDir);
             }
+            readonly property string brief: {
+                const c = chart.cur;
+                if (!c || !chart.source) return "";
+                return Math.round(c.temp) + "° · " + Math.round(c.pop) + "% · "
+                    + Math.round(c.wind) + " " + chart.source.windUnit + " " + chart.compass(c.windDir);
+            }
+            TextMetrics { id: fullWidth; font: details.font; text: details.full }
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignRight
+            elide: Text.ElideRight
+            color: chart.label
+            font.pixelSize: Math.round(chart.fontPx * 1.1)
+            // Measured against the row, not this text's own width, which
+            // follows the text chosen here.
+            text: fullWidth.advanceWidth <= readout.width - hourText.width - readout.spacing ? full : brief
         }
     }
 
@@ -163,20 +259,26 @@ Item {
         }
     }
 
-    // The picked hour: a guide down its column and a dot on the curve.
+    // The picked hour: a guide down its column and a dot on the curve. Both
+    // follow `pos`, and fade in and out rather than blink.
     Rectangle {
-        visible: chart.picked >= 0 && chart.picked < chart.count
-        x: Math.round(chart.xOf(chart.picked))
+        id: guide
+        opacity: chart.picked >= 0 && chart.picked < chart.count ? 1 : 0
+        visible: opacity > 0 && chart.count > 1
+        Behavior on opacity { NumberAnimation { duration: M3.durFast } }
+        x: Math.round(chart.xOf(chart.pos))
         y: chart.readoutH
         width: 1
         height: Math.max(0, chart.bandBottom - chart.readoutH)
         color: Qt.alpha(chart.label, 0.35)
     }
     Rectangle {
-        visible: chart.picked >= 0 && chart.picked < chart.count
+        opacity: guide.opacity
+        visible: guide.visible
+        scale: 0.6 + 0.4 * opacity
         width: 10; height: 10; radius: 5
-        x: chart.xOf(chart.picked) - 5
-        y: visible ? chart.yOf(chart.points[chart.picked].temp) - 5 : 0
+        x: chart.xOf(chart.pos) - 5
+        y: visible ? chart.curveY(chart.pos) - 5 : 0
         color: chart.line
     }
 
@@ -196,12 +298,16 @@ Item {
 
             MIcon {
                 anchors.horizontalCenter: parent.horizontalCenter
+                visible: chart.showIcons
                 y: chart.readoutH
                 width: parent.width
                 height: chart.iconH
                 size: chart.iconH * 0.85
                 name: chart.source ? chart.source.icon(col.v.code, col.v.isDay) : ""
                 color: col.picked ? M3.textOnSurface : chart.label
+                scale: col.picked ? 1.15 : 1
+                Behavior on color { ColorAnimation { duration: M3.durFast } }
+                Behavior on scale { NumberAnimation { duration: M3.durMedium; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatial } }
             }
 
             Column {
@@ -211,6 +317,7 @@ Item {
 
                 // Chance of rain, and the amount when there is any.
                 Item {
+                    visible: chart.showRain
                     width: parent.width
                     height: chart.rainH
                     Column {
@@ -235,6 +342,7 @@ Item {
                 // Wind: speed, with an arrow pointing where it blows to (the
                 // reported direction is where it comes from).
                 Row {
+                    visible: chart.showWind
                     anchors.horizontalCenter: parent.horizontalCenter
                     height: chart.windH
                     spacing: 1
@@ -258,9 +366,12 @@ Item {
                     height: chart.hourH
                     verticalAlignment: Text.AlignBottom
                     text: chart.hh(col.v.hour || 0)
+                    // Colour and size rather than weight, which can't ease.
                     color: col.picked ? M3.textOnSurface : chart.label
                     font.pixelSize: chart.fontPx
-                    font.weight: col.picked ? Font.DemiBold : Font.Normal
+                    scale: col.picked ? 1.2 : 1
+                    Behavior on color { ColorAnimation { duration: M3.durFast } }
+                    Behavior on scale { NumberAnimation { duration: M3.durMedium; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatial } }
                 }
             }
         }

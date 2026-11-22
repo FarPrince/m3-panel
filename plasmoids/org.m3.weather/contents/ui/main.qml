@@ -112,12 +112,19 @@ PlasmoidItem {
         Layout.preferredWidth: Kirigami.Units.gridUnit * 22
         Layout.preferredHeight: Kirigami.Units.gridUnit * (root.cfg.showHourly ? 23 : 12)
         Layout.minimumWidth: Kirigami.Units.gridUnit * 16
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 10
+        // Room for the header and the days; the hourly chart comes and goes
+        // with what is left (see showChart).
+        Layout.minimumHeight: Math.max(Kirigami.Units.gridUnit * 10,
+            pad * 2 + header.implicitHeight + days.implicitHeight + Kirigami.Units.largeSpacing)
 
         readonly property real pad: Kirigami.Units.gridUnit
         readonly property real badgeSize: Kirigami.Units.gridUnit * 4.5
         readonly property real dayWidth: Kirigami.Units.gridUnit * 2.6
         readonly property int dayCount: Math.min(weather.daily.length, Math.floor((width - pad * 2) / dayWidth))
+        // The chart only shows when it has room for at least its curve and
+        // hours; it drops its other rows itself as it gets shorter.
+        readonly property real chartRoom: height - pad * 2 - header.implicitHeight - days.implicitHeight - Kirigami.Units.largeSpacing * 2
+        readonly property bool showChart: root.cfg.showHourly && weather.hourly.length > 1 && chartRoom >= chart.minimumHeight
 
         // Nothing to show yet: say why, and offer the settings when it's the place.
         ColumnLayout {
@@ -157,6 +164,7 @@ PlasmoidItem {
             spacing: Kirigami.Units.largeSpacing
 
             RowLayout {
+                id: header
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.largeSpacing * 1.5
 
@@ -238,15 +246,16 @@ PlasmoidItem {
             }
 
             HourlyChart {
+                id: chart
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                visible: root.cfg.showHourly && weather.hourly.length > 1
+                visible: card.showChart
                 points: weather.hourly
                 source: weather
                 active: root.expanded
                 rain: root.tertiary
             }
-            Item { Layout.fillHeight: true; visible: !(root.cfg.showHourly && weather.hourly.length > 1) }
+            Item { Layout.fillHeight: true; visible: !card.showChart }
 
             // Even columns across the card, as many days as fit.
             Row {
