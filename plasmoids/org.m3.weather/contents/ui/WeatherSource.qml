@@ -44,13 +44,14 @@ QtObject {
         return (codes[code] || ["Unknown"])[0];
     }
     // What would fall in an hour: "Rain", "Snow", "Sleet" (rain and snow
-    // together, as the forecast's own split says), "Hail", "Freezing rain"
-    // or "Drizzle". The amounts decide when there are any; a dry hour with
+    // together, as the forecast's own split says), "Hail", "Freezing rain",
+    // "Freezing drizzle" or "Drizzle". The amounts decide when there are any; a dry hour with
     // a chance of something goes by its condition code, and rain otherwise.
     function precipKind(code, rain, snow) {
         if (code === 96 || code === 99) return "Hail";
         if (snow > 0) return rain > 0 ? "Sleet" : "Snow";
-        if ([56, 57, 66, 67].includes(code)) return "Freezing rain";
+        if (code === 56 || code === 57) return "Freezing drizzle";
+        if (code === 66 || code === 67) return "Freezing rain";
         if (rain > 0) return code >= 51 && code <= 55 ? "Drizzle" : "Rain";
         if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "Snow";
         if (code >= 51 && code <= 55) return "Drizzle";
@@ -68,9 +69,12 @@ QtObject {
         // strings rather than through Date, which would apply our own zone.
         const now = c.time.slice(0, 13);
         const start = Math.max(0, d.hourly.time.findIndex(t => t.slice(0, 13) >= now));
+        // A missing temperature (null) takes the hour before's, so it can't
+        // stretch the chart's scale down to 0°.
         const h = [];
         for (let i = start; i < Math.min(start + 24, d.hourly.time.length); i++)
-            h.push({ hour: parseInt(d.hourly.time[i].slice(11, 13)), temp: d.hourly.temperature_2m[i],
+            h.push({ hour: parseInt(d.hourly.time[i].slice(11, 13)),
+                     temp: d.hourly.temperature_2m[i] ?? (h.length ? h[h.length - 1].temp : c.temperature_2m),
                      pop: d.hourly.precipitation_probability[i] || 0, precip: d.hourly.precipitation[i] || 0,
                      kind: precipKind(d.hourly.weather_code[i], (d.hourly.rain[i] || 0) + (d.hourly.showers[i] || 0), d.hourly.snowfall[i] || 0),
                      wind: d.hourly.wind_speed_10m[i] || 0, windDir: d.hourly.wind_direction_10m[i] || 0, code: d.hourly.weather_code[i], isDay: d.hourly.is_day[i] === 1 });

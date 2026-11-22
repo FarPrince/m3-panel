@@ -8,8 +8,8 @@
 // the chart moves them without redrawing the curve. They glide from hour to
 // hour, the dot riding the curve, and the line above slides to the new hour.
 // When the chart gets short it drops the wind row first, then the rain row,
-// then the icons; main.qml hides it once even that doesn't fit
-// (minimumHeight).
+// then the icons, and draws nothing once even the curve and hours don't fit
+// (`fits`).
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -90,6 +90,7 @@ Item {
     readonly property real bandMin: gu * 2     // below this the curve is too flat to read
     // The smallest height that still shows the readout, a curve and the hours.
     readonly property real minimumHeight: readoutH + tempH + bandMin + hourH + 4
+    readonly property bool fits: height >= minimumHeight
     // Rows that fit, dropped in this order as the chart gets shorter.
     readonly property bool showWind: height >= minimumHeight + iconH + rainH + windH
     readonly property bool showRain: height >= minimumHeight + iconH + rainH
@@ -132,6 +133,7 @@ Item {
 
     RowLayout {
         id: readout
+        visible: chart.fits
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: chart.readoutH
         spacing: Kirigami.Units.smallSpacing * 2
@@ -172,19 +174,14 @@ Item {
             // tightens, so a narrow popup still shows every hour's
             // temperature and what to expect. The wind's direction is the
             // arrow after this text.
-            readonly property string full: {
+            readonly property var parts: {
                 const c = chart.cur;
-                if (!c || !chart.source) return "";
-                const a = chart.amount(c.precip);
-                return Math.round(c.temp) + "°  ·  " + (c.kind || "Rain") + " " + Math.round(c.pop) + "%" + (a ? ", " + a : "")
-                    + "  ·  " + Math.round(c.wind) + " " + chart.source.windUnit;
+                if (!c || !chart.source) return null;
+                return { temp: Math.round(c.temp) + "°", fall: (c.kind || "Rain") + " " + Math.round(c.pop) + "%",
+                         amount: chart.amount(c.precip), wind: Math.round(c.wind) + " " + chart.source.windUnit };
             }
-            readonly property string brief: {
-                const c = chart.cur;
-                if (!c || !chart.source) return "";
-                return Math.round(c.temp) + "° · " + (c.kind || "Rain") + " " + Math.round(c.pop) + "% · "
-                    + Math.round(c.wind) + " " + chart.source.windUnit;
-            }
+            readonly property string full: !parts ? "" : [parts.temp, parts.fall + (parts.amount ? ", " + parts.amount : ""), parts.wind].join("  ·  ")
+            readonly property string brief: !parts ? "" : [parts.temp, parts.fall, parts.wind].join(" · ")
             TextMetrics { id: fullWidth; font: details.font; text: details.full }
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignRight
@@ -192,8 +189,8 @@ Item {
             color: chart.label
             font.pixelSize: Math.round(chart.fontPx * 1.1)
             // Measured against the row, not this text's own width, which
-            // follows the text chosen here.
-            text: fullWidth.advanceWidth <= readout.width - hourText.width - windArrow.width - readout.spacing * 2 ? full : brief
+            // follows the text chosen here. The arrow sits 2 px after it.
+            text: fullWidth.advanceWidth <= readout.width - hourText.width - readout.spacing - 2 - windArrow.width ? full : brief
         }
         // Where the wind blows to, as in the columns below (the reported
         // direction is where it comes from).
@@ -213,6 +210,7 @@ Item {
     Canvas {
         id: canvas
         anchors.fill: parent
+        visible: chart.fits
 
         Connections {
             target: chart
@@ -228,6 +226,7 @@ Item {
         }
         onWidthChanged: requestPaint()
 
+        onVisibleChanged: if (visible) requestPaint()
         onPaint: {
             const ctx = getContext("2d"), p = chart.points, w = width;
             ctx.reset();
@@ -275,7 +274,7 @@ Item {
     Rectangle {
         id: guide
         opacity: chart.picked >= 0 && chart.picked < chart.count ? 1 : 0
-        visible: opacity > 0 && chart.count > 1
+        visible: opacity > 0 && chart.count > 1 && chart.fits
         Behavior on opacity { NumberAnimation { duration: M3.durFast } }
         x: Math.round(chart.xOf(chart.pos))
         y: chart.readoutH
@@ -296,7 +295,7 @@ Item {
     // ---- labelled columns ---------------------------------------------------
 
     Repeater {
-        model: chart.count > 1 ? Math.ceil(chart.count / chart.stride) : 0
+        model: chart.count > 1 && chart.fits ? Math.ceil(chart.count / chart.stride) : 0
         Item {
             id: col
             required property int index
@@ -391,6 +390,7 @@ Item {
     MouseArea {
         anchors.fill: parent
         anchors.topMargin: chart.readoutH
+        enabled: chart.fits
         hoverEnabled: true
         acceptedButtons: Qt.NoButton
         function pick(mx) { chart.picked = chart.step > 0 ? Math.max(0, Math.min(chart.count - 1, Math.floor(mx / chart.step))) : -1; }

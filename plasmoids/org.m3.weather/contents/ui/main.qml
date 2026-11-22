@@ -112,19 +112,17 @@ PlasmoidItem {
         Layout.preferredWidth: Kirigami.Units.gridUnit * 22
         Layout.preferredHeight: Kirigami.Units.gridUnit * (root.cfg.showHourly ? 23 : 12)
         Layout.minimumWidth: Kirigami.Units.gridUnit * 16
-        // Room for the header and the days; the hourly chart comes and goes
-        // with what is left (see showChart).
+        // Room for the header and the days, and the two gaps around the
+        // chart (or the filler in its place); the chart takes what is left and
+        // draws only what fits in it.
         Layout.minimumHeight: Math.max(Kirigami.Units.gridUnit * 10,
-            pad * 2 + header.implicitHeight + days.implicitHeight + Kirigami.Units.largeSpacing)
+            pad * 2 + header.implicitHeight + days.implicitHeight + Kirigami.Units.largeSpacing * 2)
 
         readonly property real pad: Kirigami.Units.gridUnit
         readonly property real badgeSize: Kirigami.Units.gridUnit * 4.5
         readonly property real dayWidth: Kirigami.Units.gridUnit * 2.6
         readonly property int dayCount: Math.min(weather.daily.length, Math.floor((width - pad * 2) / dayWidth))
-        // The chart only shows when it has room for at least its curve and
-        // hours; it drops its other rows itself as it gets shorter.
-        readonly property real chartRoom: height - pad * 2 - header.implicitHeight - days.implicitHeight - Kirigami.Units.largeSpacing * 2
-        readonly property bool showChart: root.cfg.showHourly && weather.hourly.length > 1 && chartRoom >= chart.minimumHeight
+        readonly property bool showChart: root.cfg.showHourly && weather.hourly.length > 1
 
         // Nothing to show yet: say why, and offer the settings when it's the place.
         ColumnLayout {
@@ -246,7 +244,6 @@ PlasmoidItem {
             }
 
             HourlyChart {
-                id: chart
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: card.showChart
