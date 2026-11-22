@@ -167,20 +167,22 @@ Item {
         }
         Text {
             id: details
-            // Spelt out when there is room, else without "Rain" and the
-            // amount, so a narrow popup still shows every hour's temperature.
-            // The wind's direction is the arrow after this text.
+            // What falls (rain, snow, sleet, hail…), its chance and amount.
+            // When there isn't room the amount goes and the spacing
+            // tightens, so a narrow popup still shows every hour's
+            // temperature and what to expect. The wind's direction is the
+            // arrow after this text.
             readonly property string full: {
                 const c = chart.cur;
                 if (!c || !chart.source) return "";
                 const a = chart.amount(c.precip);
-                return Math.round(c.temp) + "°  ·  Rain " + Math.round(c.pop) + "%" + (a ? ", " + a : "")
+                return Math.round(c.temp) + "°  ·  " + (c.kind || "Rain") + " " + Math.round(c.pop) + "%" + (a ? ", " + a : "")
                     + "  ·  " + Math.round(c.wind) + " " + chart.source.windUnit;
             }
             readonly property string brief: {
                 const c = chart.cur;
                 if (!c || !chart.source) return "";
-                return Math.round(c.temp) + "° · " + Math.round(c.pop) + "% · "
+                return Math.round(c.temp) + "° · " + (c.kind || "Rain") + " " + Math.round(c.pop) + "% · "
                     + Math.round(c.wind) + " " + chart.source.windUnit;
             }
             TextMetrics { id: fullWidth; font: details.font; text: details.full }
