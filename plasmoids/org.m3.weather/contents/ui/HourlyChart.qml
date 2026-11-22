@@ -3,8 +3,9 @@
 // the curve and the chance and amount of rain, the wind and the hour below it.
 // Pointing at the chart picks one hour and spells it out on the line above, so
 // every hour's condition ("Light rain", "Sunny") can be read, not just the
-// labelled ones. The canvas only repaints when the data, colours, size or the
-// picked hour change.
+// labelled ones. The canvas only repaints when the data, colours or size
+// change; the picked hour's guide and dot are separate items, so pointing at
+// the chart moves them without redrawing the curve.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -19,6 +20,10 @@ Item {
     property color fill: M3.primaryContainer
     property color rain
     property color label: M3.textOnSurfaceVariant
+    // False while the popup is closed. A hidden window doesn't always send the
+    // pointer's leave event, so the picked hour is dropped here as well.
+    property bool active: true
+    onActiveChanged: if (!active) picked = -1
 
     readonly property real gu: Kirigami.Units.gridUnit
     readonly property int fontPx: Math.round(gu * 0.62)
@@ -47,6 +52,12 @@ Item {
     readonly property real bandTop: readoutH + iconH + fontPx + 6
     readonly property real bandBottom: height - rainH - windH - hourH - 4
 
+    // The curve's vertical scale, worked out once per data change and shared by
+    // the canvas and the picked hour's dot.
+    readonly property real lo: count ? Math.min.apply(null, points.map(v => v.temp)) : 0
+    readonly property real hi: count ? Math.max.apply(null, points.map(v => v.temp)) : 0
+    function yOf(t) { return bandBottom - 6 - (hi === lo ? 0.5 : (t - lo) / (hi - lo)) * (bandBottom - bandTop - 12); }
+
     function hh(h) { return (h < 10 ? "0" : "") + h; }
     function amount(v) {
         if (!(v > 0)) return "";
@@ -66,7 +77,9 @@ Item {
         height: chart.readoutH
         spacing: Kirigami.Units.smallSpacing * 2
         Text {
-            text: !chart.cur ? "" : (chart.picked < 0 ? "Now" : chart.hh(chart.cur.hour) + ":00")
+            // The first forecast hour, not "Now": its numbers are a forecast and can
+            // differ from the current reading in the header.
+            text: !chart.cur ? "" : chart.hh(chart.cur.hour) + ":00"
                 + " · " + (chart.source ? chart.source.label(chart.cur.code, chart.cur.isDay) : "")
             color: M3.textOnSurface
             font.pixelSize: Math.round(chart.fontPx * 1.15)
@@ -101,11 +114,12 @@ Item {
             function onFillChanged() { canvas.requestPaint(); }
             function onRainChanged() { canvas.requestPaint(); }
             function onLabelChanged() { canvas.requestPaint(); }
-            function onPickedChanged() { canvas.requestPaint(); }
             function onStrideChanged() { canvas.requestPaint(); }
+            // The band moves with the height and with the font size.
+            function onBandTopChanged() { canvas.requestPaint(); }
+            function onBandBottomChanged() { canvas.requestPaint(); }
         }
         onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
 
         onPaint: {
             const ctx = getContext("2d"), p = chart.points, w = width;
@@ -113,16 +127,15 @@ Item {
             const top = chart.bandTop, bottom = chart.bandBottom;
             if (!p || p.length < 2 || bottom - top < 20) return;
             const x = i => chart.xOf(i);
-            const temps = p.map(v => v.temp), lo = Math.min.apply(null, temps), hi = Math.max.apply(null, temps);
-            const y = t => bottom - 6 - (hi === lo ? 0.5 : (t - lo) / (hi - lo)) * (bottom - top - 12);
+            const y = t => chart.yOf(t);
             const step = chart.step;
 
             // Rain-chance bars, from the bottom of the band.
             const r = chart.rain;
+            ctx.fillStyle = Qt.rgba(r.r, r.g, r.b, 0.45);
             p.forEach((v, i) => {
                 if (v.pop <= 0) return;
                 const bh = v.pop / 100 * (bottom - top) * 0.6;
-                ctx.fillStyle = Qt.rgba(r.r, r.g, r.b, i === chart.picked ? 0.75 : 0.45);
                 ctx.fillRect(x(i) - step * 0.3, bottom - bh, step * 0.6, bh);
             });
 
@@ -142,21 +155,29 @@ Item {
             ctx.beginPath(); curve();
             ctx.strokeStyle = chart.line; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.stroke();
 
-            // The picked hour: a guide down the column and a dot on the curve.
-            if (chart.picked >= 0 && chart.picked < p.length) {
-                const px = x(chart.picked), py = y(p[chart.picked].temp), l = chart.label;
-                ctx.strokeStyle = Qt.rgba(l.r, l.g, l.b, 0.35); ctx.lineWidth = 1;
-                ctx.beginPath(); ctx.moveTo(px, chart.readoutH); ctx.lineTo(px, bottom); ctx.stroke();
-                ctx.fillStyle = chart.line;
-                ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
-            }
-
             ctx.fillStyle = chart.label;
             ctx.textAlign = "center";
             ctx.font = chart.fontPx + "px '" + Kirigami.Theme.defaultFont.family + "'";
             for (let i = 0; i < p.length; i += chart.stride)
                 ctx.fillText(Math.round(p[i].temp) + "°", x(i), y(p[i].temp) - 8);
         }
+    }
+
+    // The picked hour: a guide down its column and a dot on the curve.
+    Rectangle {
+        visible: chart.picked >= 0 && chart.picked < chart.count
+        x: Math.round(chart.xOf(chart.picked))
+        y: chart.readoutH
+        width: 1
+        height: Math.max(0, chart.bandBottom - chart.readoutH)
+        color: Qt.alpha(chart.label, 0.35)
+    }
+    Rectangle {
+        visible: chart.picked >= 0 && chart.picked < chart.count
+        width: 10; height: 10; radius: 5
+        x: chart.xOf(chart.picked) - 5
+        y: visible ? chart.yOf(chart.points[chart.picked].temp) - 5 : 0
+        color: chart.line
     }
 
     // ---- labelled columns ---------------------------------------------------
@@ -198,7 +219,7 @@ Item {
                             anchors.horizontalCenter: parent.horizontalCenter
                             // A dry hour shows a dash, so the rainy ones stand out.
                             text: col.v.pop > 0 ? Math.round(col.v.pop) + "%" : "–"
-                            color: col.v.pop > 0 ? chart.rain : chart.label
+                            color: chart.label
                             font.pixelSize: chart.fontPx
                             font.weight: col.v.pop > 0 ? Font.DemiBold : Font.Normal
                         }

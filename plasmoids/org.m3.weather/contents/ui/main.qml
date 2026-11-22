@@ -243,6 +243,7 @@ PlasmoidItem {
                 visible: root.cfg.showHourly && weather.hourly.length > 1
                 points: weather.hourly
                 source: weather
+                active: root.expanded
                 rain: root.tertiary
             }
             Item { Layout.fillHeight: true; visible: !(root.cfg.showHourly && weather.hourly.length > 1) }

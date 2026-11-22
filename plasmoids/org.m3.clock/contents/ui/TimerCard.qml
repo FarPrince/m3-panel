@@ -38,6 +38,8 @@ Rectangle {
         Item {
             id: holder
             x: grow.gap
+            // Only clickable while shown, not while shrinking away.
+            enabled: grow.shown
             width: childrenRect.width
             height: childrenRect.height
             opacity: Math.min(1, grow.k)
@@ -113,6 +115,9 @@ Rectangle {
               RowLayout {
                 id: chips
                 width: parent.width
+                // Picking a length resets the timer, so the chips stop taking
+                // clicks the moment it starts, not when they've faded out.
+                enabled: card.idle
                 spacing: 3
                 // Fade faster than the slot folds, so they're gone before the buttons pass.
                 opacity: card.chipsShown * card.chipsShown
