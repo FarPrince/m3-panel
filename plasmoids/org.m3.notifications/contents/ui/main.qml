@@ -280,7 +280,26 @@ PlasmoidItem {
                             width: ListView.view.width - 8
                             // The history's row limit counts headings too, so the cut
                             // can leave a heading last with nothing under it; hide it.
-                            readonly property bool orphan: index === ListView.view.count - 1
+                            // Checked after the model has settled, never as a binding:
+                            // index and count change while the list is renumbering its
+                            // rows for a new notification, and resizing a row then made
+                            // the list lay out mid-update and crashed plasmashell. A new
+                            // heading is often made inside that update too, so even its
+                            // first check waits. The timer belongs to the row, so a row
+                            // that goes before it fires never runs it. A row on its way
+                            // out has index -1, which isn't the last row.
+                            property bool orphan: false
+                            Timer {
+                                id: orphanCheck
+                                interval: 0
+                                onTriggered: group.orphan = group.index >= 0 && group.index === list.count - 1
+                            }
+                            onIndexChanged: orphanCheck.restart()
+                            Connections {
+                                target: list
+                                function onCountChanged() { orphanCheck.restart(); }
+                            }
+                            Component.onCompleted: orphanCheck.restart()
                             visible: !orphan
                             // A little air above every heading but the first.
                             implicitHeight: orphan ? 0 : 28 + (index > 0 ? 6 : 0)
