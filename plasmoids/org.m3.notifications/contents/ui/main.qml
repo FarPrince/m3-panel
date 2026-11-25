@@ -42,6 +42,100 @@ PlasmoidItem {
                  | NotificationManager.Notifications.CriticalUrgency
     }
     readonly property int unread: history.unreadNotificationsCount
+
+    // The list shows a copy of the history, not the history itself. Plasma's
+    // model is a chain of proxies, and a list view watching it directly
+    // renumbered its rows in the middle of that chain announcing a new
+    // notification; that is where plasmashell kept crashing (inside Qt's
+    // delegate model, whatever the rows' own code did). The copy is refreshed
+    // a moment after the history changes, from the event loop, so the view
+    // only ever sees changes this widget makes itself.
+    //
+    // `rows` holds just a key per row (plus `rev`, which tells delegates to
+    // re-read); everything else is in `info`, keyed the same, because a
+    // ListModel turns arrays into nested models and can't hold images.
+    ListModel { id: rows }
+    property var info: ({})
+    property int rev: 0
+    Timer { id: syncLater; interval: 30; onTriggered: root.sync() }
+    Connections {
+        target: history
+        function onRowsInserted() { syncLater.restart(); }
+        function onRowsRemoved() { syncLater.restart(); }
+        function onRowsMoved() { syncLater.restart(); }
+        function onDataChanged() { syncLater.restart(); }
+        function onModelReset() { syncLater.restart(); }
+        function onLayoutChanged() { syncLater.restart(); }
+    }
+    Component.onCompleted: sync()
+
+    function roleOf(r, role) { return history.data(history.index(r, 0), role); }
+    function keyOf(r) {
+        const N = NotificationManager.Notifications;
+        if (roleOf(r, N.IsGroupRole) === true)
+            return "g:" + (roleOf(r, N.DesktopEntryRole) || roleOf(r, N.ApplicationNameRole) || "");
+        return "n:" + roleOf(r, N.IdRole);
+    }
+    // The history row a key is on now, or -1 if it has gone.
+    function rowOf(key) {
+        for (let r = 0; r < history.count; ++r) if (keyOf(r) === key) return r;
+        return -1;
+    }
+    function liveIndex(key) {
+        const r = rowOf(key);
+        return r < 0 ? null : history.index(r, 0);
+    }
+
+    function sync() {
+        const N = NotificationManager.Notifications;
+        const fresh = [];
+        const map = {};
+        for (let r = 0; r < history.count; ++r) {
+            const g = roleOf(r, N.IsGroupRole) === true;
+            const key = keyOf(r);
+            if (map[key]) continue; // never show a key twice
+            map[key] = {
+                isGroup: g,
+                isInGroup: roleOf(r, N.IsInGroupRole) === true,
+                expanded: roleOf(r, N.IsGroupExpandedRole) === true,
+                childCount: roleOf(r, N.GroupChildrenCountRole) || 0,
+                shownCount: roleOf(r, N.ExpandedGroupChildrenCountRole) || 0,
+                applicationName: roleOf(r, N.ApplicationNameRole) || "",
+                applicationIconName: roleOf(r, N.ApplicationIconNameRole) || "",
+                summary: roleOf(r, N.SummaryRole) || "",
+                body: roleOf(r, N.BodyRole) || "",
+                image: g ? undefined : roleOf(r, N.ImageRole),
+                iconName: roleOf(r, N.IconNameRole) || "",
+                created: roleOf(r, N.CreatedRole),
+                updated: roleOf(r, N.UpdatedRole),
+                read: roleOf(r, N.ReadRole) === true,
+                urls: roleOf(r, N.UrlsRole) || [],
+                hasDefaultAction: roleOf(r, N.HasDefaultActionRole) === true,
+                actionNames: roleOf(r, N.ActionNamesRole) || [],
+                actionLabels: roleOf(r, N.ActionLabelsRole) || [],
+                resident: roleOf(r, N.ResidentRole) === true,
+            };
+            fresh.push(key);
+        }
+        // The history's row limit counts headings too, so the cut can leave a
+        // heading with nothing under it; such a heading never makes the copy.
+        const keys = fresh.filter((k, i) => !map[k].isGroup || (i + 1 < fresh.length && map[fresh[i + 1]].isInGroup));
+
+        info = map;
+        rev++;
+        // Bring `rows` in line key by key, so only rows that really come or
+        // go animate, and the scroll position stays put.
+        const wanted = new Set(keys);
+        for (let i = rows.count - 1; i >= 0; --i) if (!wanted.has(rows.get(i).key)) rows.remove(i);
+        for (let i = 0; i < keys.length; ++i) {
+            const k = keys[i];
+            if (i < rows.count && rows.get(i).key === k) { rows.setProperty(i, "rev", rev); continue; }
+            let j = -1;
+            for (let m = i + 1; m < rows.count; ++m) if (rows.get(m).key === k) { j = m; break; }
+            if (j >= 0) { rows.move(j, i, 1); rows.setProperty(i, "rev", rev); }
+            else rows.insert(i, { key: k, isGroup: map[k].isGroup, rev: rev });
+        }
+    }
     // Text sizes follow the desktop's font setting (13 px at the default).
     readonly property real pt: Kirigami.Theme.defaultFont.pointSize
     // Loaded on first use, so a missing kcmutils only costs the settings button.
@@ -255,7 +349,7 @@ PlasmoidItem {
                 Layout.topMargin: Kirigami.Units.smallSpacing
                 clip: true
                 spacing: 4
-                model: history
+                model: rows
                 // A slim thumb with no track (the style's track drew a line down
                 // the popup's edge) and the desktop's wheel and touchpad feel.
                 QQC2.ScrollBar.vertical: ScrollThumb {}
@@ -273,36 +367,16 @@ PlasmoidItem {
                         roleValue: true
                         delegate: Item {
                             id: group
-                            required property var model
+                            required property string key
+                            required property int rev
                             required property int index
-                            readonly property bool expanded: model.isGroupExpanded === true
-                            readonly property int hiddenCount: (model.groupChildrenCount || 0) - (model.expandedGroupChildrenCount || 0)
+                            // Read through `rev`, which changes on every refresh.
+                            readonly property var model: { rev; return root.info[key] || {}; }
+                            readonly property bool expanded: model.expanded === true
+                            readonly property int hiddenCount: (model.childCount || 0) - (model.shownCount || 0)
                             width: ListView.view.width - 8
-                            // The history's row limit counts headings too, so the cut
-                            // can leave a heading last with nothing under it; hide it.
-                            // Checked after the model has settled, never as a binding:
-                            // index and count change while the list is renumbering its
-                            // rows for a new notification, and resizing a row then made
-                            // the list lay out mid-update and crashed plasmashell. A new
-                            // heading is often made inside that update too, so even its
-                            // first check waits. The timer belongs to the row, so a row
-                            // that goes before it fires never runs it. A row on its way
-                            // out has index -1, which isn't the last row.
-                            property bool orphan: false
-                            Timer {
-                                id: orphanCheck
-                                interval: 0
-                                onTriggered: group.orphan = group.index >= 0 && group.index === list.count - 1
-                            }
-                            onIndexChanged: orphanCheck.restart()
-                            Connections {
-                                target: list
-                                function onCountChanged() { orphanCheck.restart(); }
-                            }
-                            Component.onCompleted: orphanCheck.restart()
-                            visible: !orphan
                             // A little air above every heading but the first.
-                            implicitHeight: orphan ? 0 : 28 + (index > 0 ? 6 : 0)
+                            implicitHeight: 28 + (index > 0 ? 6 : 0)
                             HoverHandler { id: groupHover }
                             RowLayout {
                                 anchors.left: parent.left
@@ -319,7 +393,7 @@ PlasmoidItem {
                                 Text {
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
-                                    text: (group.model.applicationName || "") + "  ·  " + (group.model.groupChildrenCount || 0)
+                                    text: (group.model.applicationName || "") + "  ·  " + (group.model.childCount || 0)
                                     color: M3.textOnSurfaceVariant
                                     font.pointSize: root.pt * 0.85
                                     font.weight: Font.DemiBold
@@ -328,8 +402,10 @@ PlasmoidItem {
                                     visible: group.expanded || group.hiddenCount > 0
                                     size: 24
                                     text: group.expanded ? "Show fewer" : group.hiddenCount + " more"
-                                    onClicked: history.setData(history.index(group.index, 0), !group.expanded,
-                                                               NotificationManager.Notifications.IsGroupExpandedRole)
+                                    onClicked: {
+                                        const idx = root.liveIndex(group.key);
+                                        if (idx) history.setData(idx, !group.expanded, NotificationManager.Notifications.IsGroupExpandedRole);
+                                    }
                                 }
                                 IconButton {
                                     size: 22
@@ -339,7 +415,7 @@ PlasmoidItem {
                                     enabled: groupHover.hovered
                                     Behavior on opacity { NumberAnimation { duration: M3.durFast } }
                                     // Closing the group row closes every notification in it.
-                                    onClicked: history.close(history.index(group.index, 0))
+                                    onClicked: { const idx = root.liveIndex(group.key); if (idx) history.close(idx); }
                                 }
                             }
                         }
@@ -347,8 +423,9 @@ PlasmoidItem {
                     DelegateChoice {
                         delegate: Rectangle {
                             id: note
-                            required property var model
-                            required property int index
+                            required property string key
+                            required property int rev
+                            readonly property var model: { rev; return root.info[key] || {}; }
                             readonly property bool unreadItem: (model.updated || model.created) > root.seenBefore && model.read !== true
                             width: ListView.view.width - 8
                             implicitHeight: body.implicitHeight + 16
@@ -375,14 +452,19 @@ PlasmoidItem {
                             // list, a notification that has been acted on goes (unless the
                             // app keeps it resident) and the popup closes, since the app
                             // usually comes forward.
+                            // The history row is looked up again each time, as the copy
+                            // can be a moment behind it.
                             function invoke(name) {
-                                const idx = history.index(index, 0);
+                                const k = key;
+                                const keep = model.resident === true;
+                                let idx = root.liveIndex(k);
+                                if (!idx) return;
                                 if (name === "") history.invokeDefaultAction(idx);
                                 else history.invokeAction(idx, name);
-                                const keep = model.resident === true;
                                 root.expanded = false;
-                                // Last: closing removes this card, and this function with it.
-                                if (!keep) history.close(idx);
+                                if (keep) return;
+                                idx = root.liveIndex(k);
+                                if (idx) history.close(idx);
                             }
 
                             RowLayout {
@@ -452,7 +534,7 @@ PlasmoidItem {
                                                 enabled: hover.hovered
                                                 Behavior on opacity { NumberAnimation { duration: M3.durFast } }
                                                 tooltip: "Remove"
-                                                onClicked: history.close(history.index(note.index, 0))
+                                                onClicked: { const idx = root.liveIndex(note.key); if (idx) history.close(idx); }
                                             }
                                         }
                                     }
