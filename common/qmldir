@@ -10,3 +10,4 @@ ScrollThumb ScrollThumb.qml
 WheelSteps WheelSteps.qml
 OpenSettings OpenSettings.qml
 Lazy Lazy.qml
+LinearProgress LinearProgress.qml
