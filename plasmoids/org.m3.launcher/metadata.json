@@ -3,7 +3,7 @@
     "KPlugin": {
         "Authors": [ { "Name": "m3-panel" } ],
         "Category": "Application Launchers",
-        "Description": "Material 3 Expressive button that opens the M3 launcher",
+        "Description": "Material 3 Expressive button that opens the Application Launcher",
         "Icon": "start-here-kde-plasma",
         "Id": "org.m3.launcher",
         "License": "GPL-3.0-or-later",

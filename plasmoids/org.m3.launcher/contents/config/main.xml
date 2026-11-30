@@ -8,7 +8,7 @@
     <entry name="icon" type="String"><default></default></entry>
     <!-- Draw the logo in the accent colour instead of its own colours. -->
     <entry name="tint" type="Bool"><default>true</default></entry>
-    <!-- Run on click. Empty uses the m3-launcher command, or else a running launcher found through Quickshell. -->
+    <!-- Run on click. Empty opens KDE's Application Launcher (Kickoff) through plasmashell's activateLauncherMenu. -->
     <entry name="command" type="String"><default></default></entry>
   </group>
 </kcfg>

@@ -21,7 +21,13 @@ KCM.SimpleKCM {
             id: command
             Kirigami.FormData.label: "Command:"
             Layout.preferredWidth: Kirigami.Units.gridUnit * 20
-            placeholderText: "m3-launcher toggle"
+            placeholderText: "Empty: open the Application Launcher"
+        }
+        QQC2.Label {
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 20
+            wrapMode: Text.Wrap
+            opacity: 0.7
+            text: "With no command, a click opens KDE's Application Launcher, which has to be on a panel. For m3-launcher, enter: m3-launcher toggle"
         }
     }
 }

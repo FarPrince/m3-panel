@@ -15,6 +15,17 @@ KCM.SimpleKCM {
     property alias cfg_currentScreenOnly: currentScreenOnly.checked
     property alias cfg_separator: separator.checked
     property alias cfg_separatorSize: separatorSize.value
+    property alias cfg_limitLength: limitLength.checked
+    property alias cfg_maxLength: maxLength.value
+    property alias cfg_previews: previews.checked
+    property alias cfg_windowView: windowView.checked
+
+    // A note under a setting, in the page's secondary text.
+    component Hint: QQC2.Label {
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 22
+        wrapMode: Text.Wrap
+        opacity: 0.7
+    }
 
     // Reads (never writes) the pins of KDE's own task manager. It looks in the
     // current panel layout first, then in the newest copy of it under
@@ -57,10 +68,7 @@ KCM.SimpleKCM {
                 onEditingFinished: page.cfg_launchers = text.split("\n").map(s => s.trim()).filter(s => s)
                 font.family: "monospace"
             }
-            QQC2.Label {
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 22
-                wrapMode: Text.Wrap
-                opacity: 0.7
+            Hint {
                 text: "One per line. Right-click an app in the dock to pin or unpin it, and drag pinned apps to reorder them."
             }
             RowLayout {
@@ -91,6 +99,30 @@ KCM.SimpleKCM {
             from: 5; to: 300; stepSize: 5
             textFromValue: v => v + "%"
             valueFromText: t => parseInt(t)
+        }
+        RowLayout {
+            Kirigami.FormData.label: "Length:"
+            QQC2.CheckBox { id: limitLength; text: "At most" }
+            QQC2.SpinBox {
+                id: maxLength
+                enabled: limitLength.checked
+                from: 10; to: 100; stepSize: 5
+                textFromValue: v => v + "%"
+                valueFromText: t => parseInt(t)
+            }
+            QQC2.Label { text: "of the screen"; enabled: limitLength.checked }
+        }
+        Hint {
+            text: "With many apps open, the icons shrink to keep the dock within this length, down to half their size."
+        }
+
+        Item { Kirigami.FormData.isSection: true }
+
+        QQC2.CheckBox { id: previews; Kirigami.FormData.label: "Windows:"; text: "Show previews on hover" }
+        QQC2.CheckBox { id: windowView; text: "Clicking an app with several windows shows them all" }
+        Hint {
+            text: windowView.checked ? "Uses KWin's Window View. If that effect is off, clicks cycle through the windows instead."
+                                     : "Each click brings the app's next window forward."
         }
 
         Item { Kirigami.FormData.isSection: true }

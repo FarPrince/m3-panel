@@ -18,5 +18,13 @@
     <entry name="separator" type="Bool"><default>true</default></entry>
     <!-- Size of that gap as a share of the pill's content size, in percent. -->
     <entry name="separatorSize" type="Int"><default>30</default></entry>
+    <!-- Keep the dock within a share of the screen's length; icons shrink to fit. -->
+    <entry name="limitLength" type="Bool"><default>true</default></entry>
+    <!-- That share, in percent. -->
+    <entry name="maxLength" type="Int"><default>50</default></entry>
+    <!-- Live window previews in the tooltip of an app with windows. -->
+    <entry name="previews" type="Bool"><default>true</default></entry>
+    <!-- Clicking an app with several windows shows them in KWin's Window View instead of cycling. -->
+    <entry name="windowView" type="Bool"><default>false</default></entry>
   </group>
 </kcfg>

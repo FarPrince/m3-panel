@@ -3,6 +3,7 @@
 // icon count its windows; the focused app's dot stretches into a bar.
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.extras as PlasmaExtras
@@ -10,6 +11,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.taskmanager as TaskManager
 import org.kde.plasma.workspace.dbus as DBus
 import org.kde.plasma.plasma5support as P5Support
+import QtCore
 import "common"
 
 PlasmoidItem {
@@ -189,34 +191,140 @@ PlasmoidItem {
             if (order.get(i).pinned !== w.pinned) order.setProperty(i, "pinned", w.pinned);
             if (order.get(i).kids !== w.kids) order.setProperty(i, "kids", w.kids);
         }
-        let n = 0;
-        while (n < order.count && order.get(n).pinned) n++;
-        pinnedCount = n;
+        countPins();
         rev++;
         if (!ready) Qt.callLater(() => root.ready = true);
     }
+    function countPins() {
+        let n = 0;
+        while (n < order.count && order.get(n).pinned) n++;
+        pinnedCount = n;
+    }
 
-    // Drag reorder: writes the pinned part of the dock order back as the
-    // launcher list (keys hold the exact launcher entries).
+    // ---- dragging -----------------------------------------------------------------
+    //
+    // A pinned app drags among the pinned ones, or off the dock (well clear of
+    // its long side) to unpin it. Any other app drags among the others, or in
+    // among the pinned ones to pin it there. The dock order follows the
+    // pointer, and the launcher list is only written on release.
+    property int dragRow: -1            // the dragged entry's place in `order`, or -1
+    property bool dragFromPin: false    // it was pinned when the drag began
+    property bool dragOff: false        // a pinned app held off the dock: unpinned on release
+    property bool dragPin: false        // another app held among the pinned: pinned on release
+
+    function startDrag(i) {
+        dragRow = i;
+        dragFromPin = order.get(i).pinned;
+        dragOff = false;
+        dragPin = false;
+    }
+    // `along` and `across` place the pointer in the row of icons.
+    function dragMove(along, across) {
+        const to = (i, lo, hi) => {
+            const t = Math.max(lo, Math.min(hi, i));
+            if (t !== dragRow) { order.move(dragRow, t, 1); dragRow = t; }
+        };
+        const setPinned = on => { order.setProperty(dragRow, "pinned", on); countPins(); dragPin = on; };
+        if (dragFromPin) {
+            dragOff = across < -cell * 0.75 || across > cell * 1.75;
+            if (!dragOff) to(Math.floor(along / cell), 0, pinnedCount - 1);
+            return;
+        }
+        // The pinned part ends half way into the gap after it. With nothing
+        // pinned yet, the start of the dock pins the first app.
+        const end = pinnedCount > 0 ? pinnedCount * cell + (gapShown ? gap / 2 : 0) : cell / 3;
+        if (along < end) {
+            if (dragPin) { to(Math.floor(along / cell), 0, pinnedCount - 1); return; }
+            to(Math.round(along / cell), 0, pinnedCount);
+            setPinned(true);
+            return;
+        }
+        if (dragPin) {
+            to(pinnedCount - 1, 0, pinnedCount - 1);
+            setPinned(false);
+        }
+        const start = pinnedCount * cell + (gapShown ? gap : 0);
+        to(pinnedCount + Math.floor((along - start) / cell), pinnedCount, order.count - 1);
+    }
+    // On release (`commit`) the new pins and order are saved. A cancelled
+    // drag (another window took the pointer) keeps a reorder of the pins but
+    // never pins or unpins anything.
+    function endDrag(commit) {
+        if (dragRow < 0) return;
+        const key = order.get(dragRow).key;
+        if (dragFromPin && dragOff) { if (commit) tasks.requestRemoveLauncher(key.slice(4)); }
+        else if (dragFromPin || (dragPin && commit)) savePinnedOrder();
+        dragRow = -1;
+        dragOff = false;
+        dragPin = false;
+        queueSync();
+    }
+    // Writes the pinned part of the dock order back as the launcher list.
+    // Pinned keys hold the exact launcher entries; an app just dragged in
+    // among them gives its own launcher.
     function savePinnedOrder() {
         const list = [];
-        for (let i = 0; i < pinnedCount; i++) list.push(order.get(i).key.slice(4));
+        for (let i = 0; i < pinnedCount; i++) {
+            const e = order.get(i);
+            const url = e.key.startsWith("pin:") ? e.key.slice(4)
+                : String(tasks.data(tasks.makeModelIndex(e.row), TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon) || "");
+            if (url && list.indexOf(url) < 0) list.push(url);
+        }
         for (const url of tasks.launcherList) if (list.indexOf(url) < 0) list.push(url);
         root.cfg.launchers = list;
+    }
+
+    // ---- dropping -----------------------------------------------------------------
+    //
+    // An app dropped on the dock (from Kickoff, or a .desktop file from a file
+    // manager) is pinned where it lands. Files dropped on an app open in it.
+    function dropUrls(urls, over) {
+        const list = Array.from(urls || []).map(String);
+        const apps = list.filter(u => /\.desktop$/.test(u)).map(launcherFor);
+        if (apps.length > 0) {
+            const pins = Array.from(tasks.launcherList);
+            // Before the pinned app it landed on, or after the last one.
+            let at = pins.length;
+            if (over >= 0 && over < pinnedCount) {
+                const p = pins.indexOf(order.get(over).key.slice(4));
+                if (p >= 0) at = p;
+            }
+            for (const url of apps) if (!isPinned(url) && pins.indexOf(url) < 0) pins.splice(at++, 0, url);
+            root.cfg.launchers = pins;
+            return true;
+        }
+        if (list.length === 0 || over < 0 || over >= order.count) return false;
+        const e = entryFor(order.get(over).key);
+        if (!e) return false;
+        tasks.requestOpenUrls(tasks.makeModelIndex(e.row), list);
+        return true;
+    }
+    // A desktop file in an applications folder is pinned as the menu pins
+    // apps, "applications:<name>.desktop"; any other is pinned as it is.
+    function launcherFor(url) {
+        const m = /^file:\/\/.*\/applications\/([^/]+\.desktop)$/.exec(url);
+        return m ? "applications:" + decodeURIComponent(m[1]) : url;
+    }
+    // Brings forward the window of the entry a drag is held over, so the drag
+    // can go on into it.
+    function raiseEntry(key) {
+        const e = key ? entryFor(key) : null;
+        if (e) cycle(e.row, e.kids, 0);
     }
 
     // Click: start a launcher or bring a window forward (unminimising it).
     // Clicking the app that already has focus does nothing; middle-click
     // opens a new window. An app with several windows here cycles
-    // through them. A pinned app whose windows are all on other desktops
-    // starts a new one here, as its launcher would.
+    // through them, or shows them all if the settings say so. A pinned app
+    // whose windows are all on other desktops starts a new one here, as its
+    // launcher would.
     function activate(row, kids) {
         const A = TaskManager.AbstractTasksModel;
         const idx = tasks.makeModelIndex(row);
         if (tasks.data(idx, A.IsStartup) === true) return;
         if (tasks.data(idx, A.IsLauncher) === true) { tasks.requestActivate(idx); return; }
         if (kids.length === 0) { tasks.requestNewInstance(idx); return; }
-        if (kids.length > 1) { cycle(row, kids, 1); return; }
+        if (kids.length > 1) { if (cfg.windowView) showAll(row, kids); else cycle(row, kids, 1); return; }
         const w = kidIndex(row, kids[0]);
         if (tasks.data(w, A.IsActive) === true && tasks.data(w, A.IsMinimized) !== true) return;
         tasks.requestActivate(w);
@@ -228,6 +336,21 @@ PlasmoidItem {
             if (tasks.data(kidIndex(row, kids[i]), TaskManager.AbstractTasksModel.IsActive) === true) { current = i; break; }
         const next = current < 0 ? 0 : (current + delta + kids.length) % kids.length;
         tasks.requestActivate(kidIndex(row, kids[next]));
+    }
+    // Spreads out just these windows with KWin's Window View, over D-Bus, as
+    // KDE's task manager does. If the effect is off (the call fails), the
+    // click cycles instead.
+    function showAll(row, kids) {
+        const ids = [];
+        for (const k of kids)
+            for (const id of Array.from(tasks.data(kidIndex(row, k), TaskManager.AbstractTasksModel.WinIdList) || []))
+                ids.push(String(id));
+        const reply = DBus.SessionBus.asyncCall({
+            service: "org.kde.KWin", path: "/org/kde/KWin/Effect/WindowView1",
+            iface: "org.kde.KWin.Effect.WindowView1", member: "activate",
+            arguments: [ids], signature: "(as)"
+        });
+        reply.finished.connect(() => { if (reply.isError) root.cycle(row, kids, 1); });
     }
 
     // Meta+1..9 and Meta+0 open the matching dock entry. KDE's task manager
@@ -262,9 +385,10 @@ PlasmoidItem {
     }
     function activateTaskAtIndex(n) {
         if (n < 0 || n >= order.count) return;
-        const e = order.get(n);
-        if (e.row < 0 || e.row >= tasks.count) return;
-        activate(e.row, kidList(e.kids));
+        // Through entryFor, as a click is: a pending rebuild could leave the
+        // row pointing at another app.
+        const e = entryFor(order.get(n).key);
+        if (e) activate(e.row, e.kids);
     }
 
     // ---- sizes ------------------------------------------------------------------
@@ -272,12 +396,33 @@ PlasmoidItem {
     readonly property real thickness: Plasmoid.formFactor === PlasmaCore.Types.Planar
         ? Kirigami.Units.gridUnit * 2.2 : vertical ? width : height
     readonly property real slot: M3.slot(thickness)
-    readonly property int iconSize: Math.round(thickness * Math.max(40, Math.min(90, cfg.iconScale)) / 100)
-    readonly property int cell: iconSize + Math.round(slot * 0.36)
+    // Icon and cell at full size, from the settings.
+    readonly property int baseIcon: Math.round(thickness * Math.max(40, Math.min(90, cfg.iconScale)) / 100)
+    readonly property int baseCell: baseIcon + Math.round(slot * 0.36)
     readonly property int gap: cfg.separator ? Math.round(slot * Math.max(0, Math.min(300, cfg.separatorSize)) / 100) : 0
+    // The gap shows when some apps are pinned and others follow them.
+    readonly property bool gapShown: gap > 0 && pinnedCount > 0 && order.count > pinnedCount
+    // Between the pill's ends and the icons.
+    readonly property int pillPad: 4
 
-    // Row being dragged to a new place, or -1.
-    property int dragRow: -1
+    // The length limit: a share of the screen's width (its height on a
+    // vertical panel), or 0 for none. Past it the icons shrink, down to half
+    // size, so a crowded dock doesn't push the other panel widgets aside.
+    // Below half size the dock grows again rather than get too small to use.
+    readonly property real screenLength: vertical ? tasks.screenGeometry.height : tasks.screenGeometry.width
+    readonly property real maxLength: cfg.limitLength && screenLength > 0
+        ? screenLength * Math.max(10, Math.min(100, cfg.maxLength)) / 100 : 0
+    readonly property int fitCell: {
+        if (maxLength <= 0 || order.count === 0) return baseCell;
+        const room = maxLength - pillPad * 2 - (gapShown ? gap : 0);
+        return Math.max(Math.ceil(baseCell / 2), Math.min(baseCell, Math.floor(room / order.count)));
+    }
+    // Eases to its new size, so the icons don't jump as apps come and go;
+    // `cell` itself stays a whole number of pixels, so icons stay sharp.
+    property real easedCell: fitCell
+    Behavior on easedCell { NumberAnimation { duration: 300; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.effects } }
+    readonly property int cell: Math.round(easedCell)
+    readonly property int iconSize: Math.round(baseIcon * cell / baseCell)
 
     // ---- motion -----------------------------------------------------------------
     //
@@ -305,41 +450,420 @@ PlasmoidItem {
     }
 
     // ---- right-click menu ---------------------------------------------------------
+    //
+    // Laid out like KDE's task manager menu: Recent Places (folders the app
+    // opened), Recent Files (files and pages), "Actions" (the app's own
+    // desktop actions), then Open New Window, Move to Desktop, Pin, More
+    // (the window actions), Configure, and Close. The app-specific entries
+    // and the desktop list are rebuilt on every open.
+
+    // The app's desktop actions come from Kicker (see AppActions.qml), its
+    // media player from Plasma's player list (Players.qml), and its sound
+    // from Plasma's audio module (Audio.qml). Each is a private module, kept
+    // behind a Loader so a broken one only costs its own items.
+    Loader { id: appActions; source: "AppActions.qml" }
+    Loader { id: players; source: "Players.qml" }
+    Loader { id: audio; source: "Audio.qml" }
+
+    // The sound streams of the app in this TasksModel row.
+    function streamsFor(row) {
+        if (!audio.item || row < 0 || row >= tasks.count) return [];
+        void audio.item.revision;
+        const A = TaskManager.AbstractTasksModel;
+        const idx = tasks.makeModelIndex(row);
+        return audio.item.streamsFor(String(tasks.data(idx, A.AppId) || ""), Number(tasks.data(idx, A.AppPid) || 0),
+                                     String(tasks.data(idx, A.AppName) || ""));
+    }
+    function setMuted(key, muted) {
+        const e = entryFor(key);
+        if (e) for (const s of streamsFor(e.row)) s.setMuted(muted);
+    }
 
     PlasmaExtras.Menu {
         id: menu
         property string key               // the entry's stable key; its row can shift while the menu is open
         property string url
-        property string appName
+        property string appUrl            // url, with a preferred:// pin resolved to the app's own entry
         property bool launcher: false
         property int windows: 0
+        property bool desktopsChangeable: false
         readonly property bool pinned: root.isPinned(url)
+        property var extras: []           // the app-specific items, removed before the next open
 
         PlasmaExtras.MenuItem {
-            text: menu.launcher ? "Open " + menu.appName : "New window"
-            icon: "list-add"
+            id: newItem
+            visible: !menu.launcher
+            text: "Open New Window"
+            icon: "window-new"
             onClicked: { const e = root.entryFor(menu.key); if (e) tasks.requestNewInstance(tasks.makeModelIndex(e.row)); }
         }
         PlasmaExtras.MenuItem {
+            id: desktopItem
+            visible: menu.windows > 0 && menu.desktopsChangeable && desktops.numberOfDesktops > 1
+            text: "Move to Desktop"
+            icon: "virtual-desktops"
+        }
+        PlasmaExtras.MenuItem {
+            id: pinItem
             visible: menu.url !== ""
-            text: menu.pinned ? "Unpin" : "Pin to dock"
+            text: menu.pinned ? "Unpin from Dock" : "Pin to Dock"
             icon: menu.pinned ? "window-unpin" : "window-pin"
             onClicked: menu.pinned ? tasks.requestRemoveLauncher(menu.url) : tasks.requestAddLauncher(menu.url)
         }
+        PlasmaExtras.MenuItem {
+            id: moreItem
+            visible: menu.windows > 0
+            text: "More"
+            icon: "overflow-menu"
+        }
+        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem {
+            id: configureItem
+            text: "Configure " + (Plasmoid.title || "M3 Dock") + "…"
+            icon: "configure"
+            onClicked: { const a = Plasmoid.internalAction("configure"); if (a) a.trigger(); }
+        }
+        PlasmaExtras.MenuItem {
+            id: panelItem
+            visible: false                // set on open, when the panel has the action
+            text: "Show Panel Configuration"
+            icon: "document-edit"
+            onClicked: { const a = root.panelConfigure(); if (a) a.trigger(); }
+        }
         PlasmaExtras.MenuItem { separator: true; visible: menu.windows > 0 }
         PlasmaExtras.MenuItem {
+            id: closeItem
             visible: menu.windows > 0
-            text: menu.windows > 1 ? "Close all " + menu.windows + " windows" : "Close window"
+            text: menu.windows > 1 ? "Close All " + menu.windows + " Windows" : "Close"
             icon: "window-close"
             // Only the windows on this desktop, the ones the dots count.
             onClicked: { const e = root.entryFor(menu.key); if (e) for (const k of e.kids) tasks.requestClose(root.kidIndex(e.row, k)); }
         }
         PlasmaExtras.MenuItem {
+            id: forceItem
             visible: menu.windows > 0
-            text: "Force close"
+            text: "Force Close"
             icon: "process-stop"
             onClicked: { const e = root.entryFor(menu.key); if (e) root.forceClose(e.row); }
         }
+    }
+
+    // "More": KDE's window actions. They act on the app's window here, or
+    // on all of its windows when it has several.
+    PlasmaExtras.Menu {
+        id: moreMenu
+        visualParent: moreItem.action
+        PlasmaExtras.MenuItem {
+            id: moveItem
+            text: "Move"; icon: "transform-move"
+            onClicked: root.withWindows(i => tasks.requestMove(i))
+        }
+        PlasmaExtras.MenuItem {
+            id: resizeItem
+            text: "Resize"; icon: "transform-scale"
+            onClicked: root.withWindows(i => tasks.requestResize(i))
+        }
+        PlasmaExtras.MenuItem {
+            id: minItem
+            checkable: true
+            text: "Minimize"; icon: "window-minimize"
+            onClicked: root.withWindows(i => tasks.requestToggleMinimized(i))
+        }
+        PlasmaExtras.MenuItem {
+            id: maxItem
+            checkable: true
+            text: "Maximize"; icon: "window-maximize"
+            onClicked: root.withWindows(i => tasks.requestToggleMaximized(i))
+        }
+        PlasmaExtras.MenuItem {
+            id: fullItem
+            checkable: true
+            text: "Fullscreen"; icon: "view-fullscreen"
+            onClicked: root.withWindows(i => tasks.requestToggleFullScreen(i))
+        }
+        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem {
+            id: aboveItem
+            checkable: true
+            text: "Keep Above Others"; icon: "window-keep-above"
+            onClicked: root.withWindows(i => tasks.requestToggleKeepAbove(i))
+        }
+        PlasmaExtras.MenuItem {
+            id: belowItem
+            checkable: true
+            text: "Keep Below Others"; icon: "window-keep-below"
+            onClicked: root.withWindows(i => tasks.requestToggleKeepBelow(i))
+        }
+    }
+
+    // "Move to Desktop": filled in on open, like KDE's.
+    PlasmaExtras.Menu {
+        id: desktopMenu
+        visualParent: desktopItem.action
+        property var extras: []
+    }
+
+    Component { id: menuItem; PlasmaExtras.MenuItem {} }
+
+    // The model index the window actions act on: the one window shown here,
+    // or the app's group row when it has several.
+    function windowTarget() {
+        const e = entryFor(menu.key);
+        if (!e || e.kids.length === 0) return null;
+        return e.kids.length === 1 ? kidIndex(e.row, e.kids[0]) : tasks.makeModelIndex(e.row);
+    }
+    function withWindows(f) { const i = windowTarget(); if (i) f(i); }
+    function panelConfigure() {
+        return Plasmoid.containment ? Plasmoid.containment.internalAction("configure") : null;
+    }
+
+    // Adds one app-specific item, at the top of the main menu or, with
+    // `into`, at the end of that submenu. `run` is called on click.
+    function addExtra(props, run, into) {
+        const target = into || menu;
+        const item = menuItem.createObject(target, props);
+        if (run) item.clicked.connect(run);
+        if (into) target.addMenuItem(item); else target.addMenuItem(item, newItem);
+        target.extras.push(item);
+    }
+    function clearExtras() {
+        for (const m of [menu, desktopMenu]) {
+            for (const item of m.extras) { m.removeMenuItem(item); item.destroy(); }
+            m.extras = [];
+        }
+    }
+
+    // The window state the submenus show: ticks for More, and the desktop
+    // list with the window's desktops ticked.
+    function fillWindowMenus() {
+        const A = TaskManager.AbstractTasksModel;
+        const i = windowTarget();
+        const has = r => !!i && tasks.data(i, r) === true;
+        moveItem.enabled = has(A.IsMovable);
+        resizeItem.enabled = has(A.IsResizable);
+        menu.desktopsChangeable = has(A.IsVirtualDesktopsChangeable);
+        minItem.checked = has(A.IsMinimized);   minItem.enabled = has(A.IsMinimizable);
+        maxItem.checked = has(A.IsMaximized);   maxItem.enabled = has(A.IsMaximizable);
+        fullItem.checked = has(A.IsFullScreen); fullItem.enabled = has(A.IsFullScreenable);
+        aboveItem.checked = has(A.IsKeepAbove);
+        belowItem.checked = has(A.IsKeepBelow);
+        panelItem.visible = panelConfigure() !== null;
+        if (!i || !menu.desktopsChangeable) return;
+        const onAll = has(A.IsOnAllVirtualDesktops);
+        const on = Array.from(tasks.data(i, A.VirtualDesktops) || []);
+        const ids = Array.from(desktops.desktopIds || []), names = Array.from(desktops.desktopNames || []);
+        const move = list => root.withWindows(w => tasks.requestVirtualDesktops(w, list));
+        if (!onAll && on.indexOf(desktops.currentDesktop) < 0)
+            addExtra({ text: "Move to Current Desktop" }, () => move([desktops.currentDesktop]), desktopMenu);
+        addExtra({ text: "All Desktops", checkable: true, checked: onAll },
+                 () => move(onAll ? [desktops.currentDesktop] : []), desktopMenu);
+        addExtra({ separator: true }, null, desktopMenu);
+        for (let d = 0; d < ids.length; d++) {
+            const id = ids[d];
+            addExtra({ text: (d + 1) + " " + (names[d] || ""), checkable: true, checked: !onAll && on.indexOf(id) >= 0 },
+                     () => move([id]), desktopMenu);
+        }
+        addExtra({ separator: true }, null, desktopMenu);
+        addExtra({ text: "New Desktop", icon: "list-add" }, () => root.withWindows(w => tasks.requestNewVirtualDesktop(w)), desktopMenu);
+    }
+
+    // Fills in the app-specific part and opens the menu; called once the
+    // recent places and files have been looked up (or the lookup gave up).
+    // Measures menu labels in the menu's font, to cut long recent entries.
+    TextMetrics { id: labelMetrics; font: Kirigami.Theme.defaultFont }
+
+    function showMenu() {
+        recentTimer.stop();
+        recent.pending = "";              // a lookup still running is no longer wanted
+        clearExtras();
+        // First, as it decides which of the menu's own entries show.
+        fillWindowMenus();
+        const openUrl = target => {
+            const e = root.entryFor(menu.key);
+            if (e) tasks.requestOpenUrls(tasks.makeModelIndex(e.row), [target]);
+        };
+        const kinds = [["Recent Places", recent.places], ["Recent Files", recent.files]];
+        // A menu is as wide as its widest entry, so a long web address or
+        // file name stretched it far past the rest. Recent entries are cut to
+        // the width of the menu's own entries instead (the configure one is
+        // always there, so the width never collapses). Addresses lose their
+        // end, file names their middle so the extension still shows.
+        let width = 0;
+        const own = [newItem, desktopItem, pinItem, moreItem, configureItem, panelItem, closeItem, forceItem];
+        for (const t of own.filter(item => item.visible).map(item => item.text).concat(kinds.map(k => "Forget " + k[0]))) {
+            labelMetrics.text = t;
+            width = Math.max(width, labelMetrics.advanceWidth);
+        }
+        const fit = (label, web) => {
+            labelMetrics.elide = web ? Text.ElideRight : Text.ElideMiddle;
+            labelMetrics.elideWidth = width;
+            // The scheme takes up room and is the same on every address.
+            labelMetrics.text = web ? label.replace(/^https?:\/\/(www\.)?/, "") : label;
+            return labelMetrics.elidedText;
+        };
+        for (const [title, list] of kinds) {
+            if (list.shown.length === 0) continue;
+            addExtra({ section: true, text: title });
+            for (const p of list.shown) {
+                const target = p.url;
+                addExtra({ text: fit(p.label, p.icon === "text-html"), icon: p.icon }, () => openUrl(target));
+            }
+            const all = list.all;
+            addExtra({ text: "Forget " + title, icon: "edit-clear-history" }, () => recent.forget(all));
+            addExtra({ separator: true });
+        }
+        // The app's own actions, under "Actions" as in KDE's menu.
+        const url = menu.appUrl;
+        const jumps = appActions.item ? appActions.item.list(url) : [];
+        if (jumps.length > 0) {
+            addExtra({ section: true, text: "Actions" });
+            for (const a of jumps) {
+                const id = a.actionId, arg = a.actionArgument;
+                addExtra({ text: a.text, icon: a.icon }, () => appActions.item.trigger(url, id, arg));
+            }
+        }
+        // Media controls for a player, under its track's title, and Mute for
+        // an app with sound, as in KDE's menu. The player can quit while the
+        // menu is open, so each click looks it up again.
+        const e = root.entryFor(menu.key);
+        const pid = e ? Number(tasks.data(tasks.makeModelIndex(e.row), TaskManager.AbstractTasksModel.AppPid) || 0) : 0;
+        const player = e && players.item ? players.item.playerFor(menu.appUrl, pid) : null;
+        const streams = e && e.kids.length > 0 ? root.streamsFor(e.row) : [];
+        if (player || streams.length > 0) {
+            const title = player ? String(player.track || player.identity || "") : "";
+            addExtra({ section: true, text: title ? fit(title, true) : player ? "Media" : "Sound" });
+        }
+        if (player) {
+            const appUrl = menu.appUrl;
+            const live = f => () => { const p = players.item ? players.item.playerFor(appUrl, pid) : null; if (p) f(p); };
+            const playing = players.item.isPlaying(player);
+            addExtra({ text: playing ? "Pause" : "Play", icon: playing ? "media-playback-pause" : "media-playback-start",
+                       enabled: playing ? player.canPause : player.canPlay },
+                     live(p => { if (playing) p.Pause(); else p.Play(); }));
+            addExtra({ text: "Previous Track", icon: "media-skip-backward", enabled: player.canGoPrevious },
+                     live(p => p.Previous()));
+            addExtra({ text: "Next Track", icon: "media-skip-forward", enabled: player.canGoNext },
+                     live(p => p.Next()));
+            if (player.canStop)
+                addExtra({ text: "Stop", icon: "media-playback-stop", enabled: !players.item.isStopped(player) },
+                         live(p => p.Stop()));
+        }
+        if (streams.length > 0) {
+            const muted = streams.every(s => s.muted);
+            const key = menu.key;
+            addExtra({ text: "Mute", icon: "audio-volume-muted", checkable: true, checked: muted },
+                     () => root.setMuted(key, !muted));
+        }
+        if (player || streams.length > 0) addExtra({ separator: true });
+        menu.openRelative();
+    }
+
+    // ---- recent places and files ----------------------------------------------------
+    //
+    // Plasma's task manager lists what an app opened recently from KDE's
+    // activity statistics: folders as Recent Places, files and web pages as
+    // Recent Files. Their only reader is a C++ library, so this reads the same
+    // database directly, read only, with sqlite3 (no sqlite3, no recent
+    // entries). Forgetting goes through the activity manager's D-Bus call, as
+    // Plasma's own "Forget" does, for every entry of that kind, not only the
+    // five shown.
+    QtObject {
+        id: recent
+        property var places: ({ shown: [], all: [] })
+        property var files: ({ shown: [], all: [] })
+        property string agent
+        property int runs: 0
+        property string pending           // the lookup the open menu is waiting for
+
+        function clear() { places = { shown: [], all: [] }; files = { shown: [], all: [] }; }
+        function lookup(agentName) {
+            clear();
+            agent = agentName;
+            // Both are spliced into SQL, so anything unexpected means no lookup.
+            const act = String(activityInfo.currentActivity || "");
+            if (!/^[A-Za-z0-9._-]+$/.test(agent) || !/^[A-Za-z0-9-]*$/.test(act)) return false;
+            const sql = "select c.usedActivity, coalesce(i.mimetype, ''), c.targettedResource from ResourceScoreCache c "
+                + "left join ResourceInfo i on i.targettedResource = c.targettedResource "
+                + "where c.initiatingAgent = '" + agent + "' and c.usedActivity in ('" + act + "', ':global') "
+                + "order by c.lastUpdate desc";
+            pending = "command -v sqlite3 >/dev/null && sqlite3 -init /dev/null -batch -readonly -list -noheader -separator '\t' "
+                + "\"$HOME/.local/share/kactivitymanagerd/resources/database\" \"" + sql + "\" #" + (++runs);
+            recentExec.connectSource(pending);
+            return true;
+        }
+        function parse(out) {
+            const home = String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "");
+            const xdg = { Desktop: "user-desktop", Documents: "folder-documents", Downloads: "folder-download",
+                          Music: "folder-music", Pictures: "folder-pictures", Videos: "folder-videos" };
+            const seen = {};
+            const p = { shown: [], all: [] }, f = { shown: [], all: [] };
+            for (const line of String(out).split("\n")) {
+                const parts = line.split("\t");
+                if (parts.length < 3) continue;
+                const activity = parts[0], mime = parts[1], resource = parts.slice(2).join("\t");
+                if (!resource || seen[resource]) continue;
+                seen[resource] = true;
+                const entry = { activity, resource };
+                // Saved searches (filenamesearch:?search=…) are neither.
+                if (/^[a-z]+search:/.test(resource)) continue;
+                const local = resource.startsWith("/");
+                const web = /^https?:/.test(resource);
+                const dir = mime === "inode/directory";
+                const name = resource === "/" ? "/" : local ? resource.replace(/\/+$/, "").split("/").pop() : resource;
+                const list = dir ? p : f;
+                list.all.push(entry);
+                if (list.shown.length >= 5) continue;
+                const parent = resource.slice(0, resource.lastIndexOf("/"));
+                const icon = dir ? (resource === home ? "user-home"
+                                    : resource.startsWith("trash:") ? "user-trash"
+                                    : !local ? "folder-network"
+                                    : parent === home && xdg[name] ? xdg[name] : "folder")
+                           : web ? "text-html"
+                           : mime && mime !== "application/octet-stream" ? mime.replace("/", "-")
+                           : "text-x-generic";
+                list.shown.push({ url: local ? "file://" + resource.split("/").map(encodeURIComponent).join("/") : resource, label: name, icon });
+            }
+            places = p;
+            files = f;
+        }
+        function forget(items) {
+            for (const e of items) {
+                DBus.SessionBus.asyncCall({
+                    service: "org.kde.ActivityManager", path: "/ActivityManager/Resources/Scoring",
+                    iface: "org.kde.ActivityManager.ResourcesScoring", member: "DeleteStatsForResource",
+                    arguments: [e.activity, recent.agent, e.resource], signature: "(sss)"
+                });
+            }
+        }
+    }
+    P5Support.DataSource {
+        id: recentExec
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source);
+            // Too late (the menu opened without them), or an older lookup.
+            if (source !== recent.pending) return;
+            recent.parse(data["stdout"] || "");
+            root.showMenu();
+        }
+    }
+    // Waits a moment for the lookup before opening the menu without it, so a
+    // missing or slow sqlite3 can't hold the menu back.
+    Timer { id: recentTimer; interval: 400; onTriggered: { recent.clear(); root.showMenu(); } }
+
+    function openMenu(task) {
+        menu.key = task.key;
+        menu.url = task.url;
+        const appId = String(task.get(TaskManager.AbstractTasksModel.AppId) || "");
+        menu.appUrl = task.url.startsWith("preferred:") && appId ? "applications:" + appId + ".desktop" : task.url;
+        menu.launcher = task.launcher;
+        menu.windows = task.windows;
+        menu.visualParent = task;
+        // KActivities names an app by its desktop file, without ".desktop".
+        const m = /^applications:(.+)\.desktop$/.exec(menu.appUrl);
+        const agent = m ? m[1] : appId;
+        if (agent && recent.lookup(agent)) recentTimer.start();
+        else { recent.clear(); showMenu(); }
     }
 
     // The current row and windows of the dock entry with this key, after any
@@ -348,11 +872,8 @@ PlasmoidItem {
     // another app.
     function entryFor(key) {
         if (syncTimer.running) { syncTimer.stop(); sync(); }
-        for (let i = 0; i < order.count; i++) {
-            const e = order.get(i);
-            if (e.key === key) return e.row >= 0 && e.row < tasks.count ? { row: e.row, kids: kidList(e.kids) } : null;
-        }
-        return null;
+        const e = peek(key);
+        return e ? { row: e.row, kids: kidList(e.kids) } : null;
     }
 
     // Kills the app's processes outright (SIGKILL), for when it no longer
@@ -375,6 +896,231 @@ PlasmoidItem {
         onNewData: source => disconnectSource(source)
     }
 
+    // The dock entry with this key as it stands, with its place on the dock,
+    // or null. Unlike entryFor it never forces a rebuild, so bindings can use it.
+    function peek(key) {
+        if (!key) return null;
+        for (let i = 0; i < order.count; i++) {
+            const e = order.get(i);
+            if (e.key === key) return e.row >= 0 && e.row < tasks.count ? { row: e.row, kids: e.kids, index: i } : null;
+        }
+        return null;
+    }
+
+    // ---- window previews ------------------------------------------------------------
+    //
+    // Hovering an app with windows shows a live picture of each, as KDE's task
+    // manager does: click one to go to it, and middle-click it or use its
+    // close button to close it. Every tile's tooltip shares this one item,
+    // which the tooltip window takes in when it opens; until then it sits in a
+    // hidden holder, so it never draws on the panel. The pictures stream only
+    // while the tooltip is open.
+    Item {
+        visible: false
+        Item {
+            id: previews
+            property string key
+            property var area: null         // the tooltip showing it, closed after a click
+            readonly property bool open: area !== null
+            function showFor(k, a) { key = k; area = a; }
+            function close() { area = null; }
+
+            // Nothing while closed, so the cards aren't kept up to date unseen.
+            readonly property var entry: { void root.rev; return open ? root.peek(key) : null; }
+            readonly property int row: entry ? entry.row : -1
+            // A string, so the cards (and their streams) are only rebuilt when
+            // windows come or go, not on every title change.
+            readonly property string kidsText: entry ? entry.kids : ""
+            readonly property var kids: root.kidList(kidsText)
+
+            readonly property real space: Kirigami.Units.smallSpacing
+            readonly property real thumbW: Kirigami.Units.gridUnit * 12
+            readonly property real thumbH: Math.round(thumbW * 0.6)
+            readonly property real titleH: Math.round(Kirigami.Units.gridUnit * 1.4)
+            readonly property real cardW: thumbW + space * 2
+            readonly property real cardH: titleH + thumbH + space * 3
+            // A long row of windows scrolls rather than leave the screen.
+            readonly property real longest: (root.screenLength > 0 ? root.screenLength : 1600) * 0.8
+            readonly property real rowLength: kids.length * (root.vertical ? cardH : cardW) + Math.max(0, kids.length - 1) * space
+
+            width: implicitWidth
+            height: implicitHeight
+            implicitWidth: Math.max(cards.width, Math.min(header.implicitWidth, cardW * 1.5))
+            implicitHeight: header.height + space + cards.height
+            Layout.minimumWidth: implicitWidth
+            Layout.maximumWidth: implicitWidth
+            Layout.minimumHeight: implicitHeight
+            Layout.maximumHeight: implicitHeight
+
+            RowLayout {
+                id: header
+                width: parent.width
+                height: Math.round(Kirigami.Units.gridUnit * 1.3)
+                spacing: Kirigami.Units.largeSpacing
+                Text {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: previews.space
+                    // The tile's own tooltip text, so the two always agree.
+                    text: previews.area ? previews.area.mainText : ""
+                    color: M3.textOnSurface
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                }
+                Text {
+                    Layout.rightMargin: previews.space
+                    visible: text !== ""
+                    text: previews.area ? previews.area.keys : ""
+                    color: M3.textOnSurfaceVariant
+                }
+            }
+
+            ListView {
+                id: cards
+                y: header.height + previews.space
+                width: root.vertical ? previews.cardW : Math.min(previews.rowLength, previews.longest)
+                height: root.vertical ? Math.min(previews.rowLength, previews.longest) : previews.cardH
+                orientation: root.vertical ? ListView.Vertical : ListView.Horizontal
+                spacing: previews.space
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                interactive: previews.rowLength > previews.longest
+                model: previews.kids
+
+                delegate: Item {
+                    id: card
+                    required property var modelData
+                    readonly property int kid: modelData
+                    function get(role) { void root.rev; return previews.row >= 0 ? tasks.data(root.kidIndex(previews.row, kid), role) : undefined; }
+                    readonly property var roles: TaskManager.AbstractTasksModel
+                    readonly property string title: String(get(Qt.DisplayRole) || "")
+                    readonly property var icon: get(Qt.DecorationRole) || ""
+                    readonly property string uuid: { const l = get(roles.WinIdList); return l && l.length > 0 ? String(l[0]) : ""; }
+                    readonly property bool minimized: get(roles.IsMinimized) === true
+                    readonly property bool focused: get(roles.IsActive) === true
+                    readonly property rect geometry: get(roles.Geometry) || Qt.rect(0, 0, 16, 10)
+                    readonly property real aspect: geometry.width > 0 && geometry.height > 0 ? geometry.width / geometry.height : 1.6
+                    width: previews.cardW
+                    height: previews.cardH
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 16
+                        color: card.focused ? Qt.alpha(M3.primary, 0.16) : cardMouse.containsMouse ? M3.hover : "transparent"
+                        Behavior on color { ColorAnimation { duration: M3.durFast } }
+                    }
+                    MouseArea {
+                        id: cardMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: m => {
+                            if (previews.row < 0) return;
+                            const i = root.kidIndex(previews.row, card.kid);
+                            if (m.button === Qt.MiddleButton) { tasks.requestClose(i); return; }
+                            tasks.requestActivate(i);
+                            if (previews.area) previews.area.hideImmediately();
+                        }
+                    }
+
+                    // The window's icon, title and close button.
+                    Item {
+                        x: previews.space
+                        y: previews.space
+                        width: parent.width - previews.space * 2
+                        height: previews.titleH
+                        Kirigami.Icon {
+                            id: smallIcon
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Kirigami.Units.iconSizes.small
+                            height: width
+                            source: card.icon
+                        }
+                        Text {
+                            anchors.left: smallIcon.right
+                            anchors.leftMargin: previews.space
+                            anchors.right: closeButton.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: card.title
+                            color: card.focused ? M3.textOnSurface : M3.textOnSurfaceVariant
+                            elide: Text.ElideRight
+                        }
+                        IconButton {
+                            id: closeButton
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: previews.titleH
+                            icon: "close"
+                            // No tooltip: it would replace this one.
+                            onClicked: if (previews.row >= 0) tasks.requestClose(root.kidIndex(previews.row, card.kid))
+                        }
+                    }
+
+                    // The picture, fitted to the window's shape with rounded
+                    // corners. A minimised window, or one whose stream hasn't
+                    // started, shows the app's icon instead. The icon sits
+                    // outside the masked layer, so it shows even where shader
+                    // effects don't (Qt's software renderer).
+                    Item {
+                        id: frame
+                        x: previews.space
+                        y: previews.space * 2 + previews.titleH
+                        width: previews.thumbW
+                        height: previews.thumbH
+                        readonly property bool live: !card.minimized && !!thumb.item && thumb.item.ready
+                        Rectangle {
+                            anchors.fill: parent
+                            // Kept until the picture has faded fully in.
+                            visible: shot.opacity < 1
+                            radius: shotMask.radius
+                            color: M3.container
+                            Kirigami.Icon {
+                                anchors.centerIn: parent
+                                width: Math.round(frame.height * 0.4)
+                                height: width
+                                source: card.icon
+                            }
+                        }
+                        Item {
+                            id: shot
+                            anchors.centerIn: parent
+                            width: Math.min(frame.width, frame.height * card.aspect)
+                            height: Math.min(frame.height, frame.width / card.aspect)
+                            // Transparent, not hidden, until the first frame:
+                            // the stream only runs while its item is visible,
+                            // so hiding it would stop it ever getting one.
+                            opacity: frame.live ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.effects } }
+                            layer.enabled: frame.live
+                            layer.effect: MultiEffect {
+                                maskEnabled: true
+                                maskSource: shotMask
+                                // As in M3 Media: a smooth mask edge keeps the corners round.
+                                maskThresholdMin: 0.5
+                                maskSpreadAtMin: 1.0
+                            }
+                            Loader {
+                                id: thumb
+                                anchors.fill: parent
+                                active: previews.open && !card.minimized && card.uuid !== ""
+                                source: "Thumbnail.qml"
+                                onLoaded: item.uuid = Qt.binding(() => card.uuid)
+                            }
+                        }
+                        Rectangle {
+                            id: shotMask
+                            width: shot.width
+                            height: shot.height
+                            radius: 12
+                            visible: false
+                            layer.enabled: true
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ---- panel ------------------------------------------------------------------
 
     fullRepresentation: Item {
@@ -389,9 +1135,9 @@ PlasmoidItem {
         Rectangle {
             id: pill
             anchors.centerIn: parent
-            readonly property real pad: 4
-            implicitWidth: root.vertical ? root.slot + 8 : Math.max(root.slot + 8, list.contentWidth + pad * 2)
-            implicitHeight: root.vertical ? Math.max(root.slot + 8, list.contentHeight + pad * 2) : root.slot + 8
+            readonly property real pad: root.pillPad
+            implicitWidth: root.vertical ? root.slot + pad * 2 : Math.max(root.slot + pad * 2, list.contentWidth + pad * 2)
+            implicitHeight: root.vertical ? Math.max(root.slot + pad * 2, list.contentHeight + pad * 2) : root.slot + pad * 2
             radius: Math.min(width, height) / 2
             color: M3.container
             visible: order.count > 0
@@ -449,11 +1195,10 @@ PlasmoidItem {
                     required property bool pinned
                     required property string kids
                     readonly property var kidList: root.kidList(kids)
-                    // The TasksModel row this entry shows. Every read goes through
-                    // root.rev: a model index for the same row compares equal, so
-                    // a binding on the index alone missed data changes (a pinned
-                    // app kept its window dot after the window left the desktop).
-                    readonly property var idx: (root.rev, tasks.makeModelIndex(row))
+                    // Reads the TasksModel row this entry shows. Every read goes
+                    // through root.rev: a model index for the same row compares
+                    // equal, so a binding on the index alone missed data changes (a
+                    // pinned app kept its window dot after the window left the desktop).
                     function get(role) { void root.rev; return tasks.data(tasks.makeModelIndex(row), role); }
                     readonly property var roles: TaskManager.AbstractTasksModel
                     readonly property bool starting: get(roles.IsStartup) === true
@@ -475,8 +1220,18 @@ PlasmoidItem {
                     readonly property string display: String(get(Qt.DisplayRole) || "")
                     readonly property string appName: String(get(roles.AppName) || "") || display
                     // Gap after the last pinned app, when other apps follow.
-                    readonly property bool lastPinned: root.cfg.separator && pinned
-                        && index === root.pinnedCount - 1 && order.count > root.pinnedCount
+                    readonly property bool lastPinned: root.gapShown && index === root.pinnedCount - 1
+                    // A pinned app being dragged off the dock, to unpin it.
+                    readonly property bool leaving: root.dragOff && root.dragRow === index
+                    // Sound from this app's windows: playing, or all of it muted.
+                    // The streams are matched by the app's id, process and name,
+                    // so they are looked up again only when those or the sound
+                    // change, not on every title or focus change.
+                    readonly property string soundOf: windows > 0
+                        ? [get(roles.AppId), get(roles.AppPid), get(roles.AppName)].join("\n") : ""
+                    readonly property var streams: { void soundOf; return soundOf ? root.streamsFor(row) : []; }
+                    readonly property bool sounding: streams.some(s => !s.corked && !s.muted)
+                    readonly property bool silenced: streams.length > 0 && streams.every(s => s.muted)
 
                     width: root.vertical ? root.cell : root.cell + (lastPinned ? root.gap : 0)
                     height: root.vertical ? root.cell + (lastPinned ? root.gap : 0) : root.cell
@@ -487,15 +1242,43 @@ PlasmoidItem {
                         width: root.cell
                         height: root.cell
 
-                        // Hover and focus layer behind the icon.
+                        // Hover, press and focus layer behind the icon. While
+                        // pressed, the circle squashes into a rounded square and
+                        // springs back on release: M3 Expressive's shape morph.
                         Rectangle {
+                            id: layer
                             anchors.fill: parent
                             anchors.margins: 1
-                            radius: height / 2
-                            color: task.urgent ? Qt.alpha(M3.error, 0.35)
-                                 : task.active ? Qt.alpha(M3.primary, 0.22)
+                            readonly property bool pressed: mouse.pressed && root.dragRow < 0
+                            radius: pressed ? height * 0.3 : height / 2
+                            Behavior on radius { NumberAnimation { duration: 350; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatialFast } }
+                            color: task.active ? Qt.alpha(M3.primary, 0.22)
+                                 : pressed ? Qt.alpha(M3.textOnSurface, 0.14)
                                  : task.hovered ? M3.hover : "transparent"
                             Behavior on color { ColorAnimation { duration: M3.durFast } }
+                        }
+                        // An app asking for attention pulses red a few times,
+                        // then stays lit until it has it. A pulse that never
+                        // stopped redrew the panel every frame for as long as a
+                        // chat app went unread.
+                        Rectangle {
+                            anchors.fill: layer
+                            radius: layer.radius
+                            color: M3.error
+                            property real glow: 0.3
+                            opacity: task.urgent ? glow : 0
+                            // Fades out when the app has been seen to; the pulse
+                            // itself drives the opacity frame by frame.
+                            Behavior on opacity { enabled: !task.urgent; NumberAnimation { duration: M3.durFast } }
+                            SequentialAnimation on glow {
+                                running: task.urgent
+                                SequentialAnimation {
+                                    loops: 4
+                                    NumberAnimation { from: 0.12; to: 0.45; duration: 650; easing.type: Easing.InOutSine }
+                                    NumberAnimation { from: 0.45; to: 0.12; duration: 650; easing.type: Easing.InOutSine }
+                                }
+                                NumberAnimation { to: 0.3; duration: 650; easing.type: Easing.InOutSine }
+                            }
                         }
 
                         Kirigami.Icon {
@@ -562,7 +1345,11 @@ PlasmoidItem {
                             }
                         }
 
-                        scale: mouse.pressed && root.dragRow < 0 ? M3.pressScale : 1
+                        // Dragged off the dock, a pinned app fades and shrinks
+                        // to show it comes off on release.
+                        opacity: task.leaving ? 0.35 : 1
+                        Behavior on opacity { NumberAnimation { duration: M3.durFast } }
+                        scale: task.leaving ? 0.75 : layer.pressed ? M3.pressScale : 1
                         Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: M3.spatialFast } }
                     }
 
@@ -577,40 +1364,28 @@ PlasmoidItem {
                         property bool dragging: false
 
                         onPressed: m => { pressAt = Qt.point(m.x, m.y); dragging = false; }
-                        // Dragging a pinned app moves it among the pinned ones.
+                        // See "dragging" near the top: pinned apps reorder or come
+                        // off the dock, others reorder or join the pinned ones.
+                        // The pointer stays with this area while held, even off
+                        // the panel.
                         onPositionChanged: m => {
-                            if (!pressed || !task.pinned || !(m.buttons & Qt.LeftButton)) return;
+                            if (!pressed || !(m.buttons & Qt.LeftButton)) return;
                             if (!dragging && Math.hypot(m.x - pressAt.x, m.y - pressAt.y) < 8) return;
-                            dragging = true;
-                            root.dragRow = task.index;
+                            if (!dragging) { dragging = true; root.startDrag(task.index); }
                             const p = mapToItem(list.contentItem, m.x, m.y);
-                            const over = list.indexAt(p.x, p.y);
-                            if (over >= 0 && over < root.pinnedCount && over !== task.index) {
-                                order.move(task.index, over, 1);
-                                root.dragRow = over;
-                            }
+                            root.dragMove(root.vertical ? p.y : p.x, root.vertical ? p.x : p.y);
                         }
-                        function endDrag() { root.savePinnedOrder(); root.dragRow = -1; root.queueSync(); }
-                        onReleased: { if (dragging) endDrag(); }
-                        onCanceled: { if (dragging) endDrag(); dragging = false; }
+                        onReleased: { if (dragging) root.endDrag(true); }
+                        onCanceled: { if (dragging) root.endDrag(false); dragging = false; }
                         onClicked: m => {
                             if (dragging) { dragging = false; return; }
-                            if (m.button === Qt.MiddleButton) {
-                                tasks.requestNewInstance(task.idx);
-                            } else if (m.button === Qt.RightButton) {
-                                menu.key = task.key;
-                                menu.url = task.url;
-                                menu.appName = task.appName;
-                                menu.launcher = task.launcher;
-                                menu.windows = task.windows;
-                                menu.visualParent = task;
-                                menu.openRelative();
-                            } else {
-                                // Look the entry up now: a click just before may have
-                                // started a window and left this delegate's row stale.
-                                const e = root.entryFor(task.key);
-                                if (e) root.activate(e.row, e.kids);
-                            }
+                            if (m.button === Qt.RightButton) { root.openMenu(task); return; }
+                            // Look the entry up now: a click just before may have
+                            // started a window and left this delegate's row stale.
+                            const e = root.entryFor(task.key);
+                            if (!e) return;
+                            if (m.button === Qt.MiddleButton) tasks.requestNewInstance(tasks.makeModelIndex(e.row));
+                            else root.activate(e.row, e.kids);
                         }
                         // Without this, a double-click's second press also counts as
                         // a click: it found the window the first one had just raised
@@ -621,22 +1396,94 @@ PlasmoidItem {
                         WheelSteps { id: wheelSteps }
                         onWheel: w => {
                             const n = wheelSteps.add(w);
-                            if (task.windows > 0 && n !== 0) root.cycle(task.row, task.kidList, n < 0 ? 1 : -1);
+                            if (n === 0) return;
+                            const e = root.entryFor(task.key);
+                            if (e && e.kids.length > 0) root.cycle(e.row, e.kids, n < 0 ? 1 : -1);
+                        }
+                    }
+
+                    // A speaker on an app that is playing sound, crossed out when
+                    // it is muted. Clicking it mutes or unmutes the app.
+                    Rectangle {
+                        id: badge
+                        readonly property bool shown: task.sounding || task.silenced
+                        x: tile.width - width
+                        width: Math.round(root.cell * 0.42)
+                        height: width
+                        radius: width / 2
+                        color: M3.primaryContainer
+                        scale: shown ? 1 : 0
+                        visible: scale > 0
+                        Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.BezierSpline; easing.bezierCurve: badge.shown ? M3.spatialFast : M3.effects } }
+                        MIcon {
+                            anchors.centerIn: parent
+                            name: task.silenced ? "volume_off" : "volume_up"
+                            size: parent.width * 0.72
+                            color: M3.textOnPrimaryContainer
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -2
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.setMuted(task.key, !task.silenced)
                         }
                     }
 
                     PlasmaCore.ToolTipArea {
+                        id: toolTip
                         anchors.fill: tile
                         active: root.dragRow < 0
+                        location: Plasmoid.location
+                        // An app with windows shows their previews instead of
+                        // text (see "window previews" below).
+                        readonly property bool rich: root.cfg.previews && task.windows > 0
+                        mainItem: rich ? previews : null
+                        interactive: rich
                         mainText: task.appName
                         readonly property string state: task.launcher ? (task.pinned ? "Pinned" : "")
                                : task.windows > 1 ? task.windows + " windows"
                                : (task.display !== mainText ? task.display : "")
                         readonly property string keys: task.index < root.entryShortcuts ? "Meta+" + ((task.index + 1) % 10) : ""
                         subText: [state, keys].filter(s => s).join(" · ")
+                        onAboutToShow: if (rich) previews.showFor(task.key, toolTip)
+                        onToolTipVisibleChanged: shown => { if (!shown && previews.area === toolTip) previews.close(); }
                     }
                 }
             }
+        }
+
+        // Drags from elsewhere (see "dropping" near the top). Held over an app,
+        // a drag brings its window forward after a moment, so it can go on
+        // into it.
+        DropArea {
+            id: drops
+            anchors.fill: parent
+            // The entry held over, by key: the dock can shift under a held drag.
+            property string over
+            // The gap after the pinned apps belongs to the last one's delegate,
+            // but it is no app: -1 there, so a dropped app is pinned after them.
+            function at(d) {
+                const p = mapToItem(list.contentItem, d.x, d.y);
+                const i = list.indexAt(p.x, p.y);
+                const past = (root.vertical ? p.y : p.x) >= root.pinnedCount * root.cell;
+                return i === root.pinnedCount - 1 && root.gapShown && past ? -1 : i;
+            }
+            function keyAt(d) { const i = at(d); return i >= 0 && i < order.count ? order.get(i).key : ""; }
+            onEntered: d => {
+                // A widget dragged from "Add Widgets" is the panel's to take,
+                // as KDE's task manager leaves it.
+                if (d.formats.indexOf("text/x-plasmoidservicename") >= 0) { d.accepted = false; return; }
+                over = keyAt(d);
+                raiseTimer.restart();
+            }
+            onPositionChanged: d => { const k = keyAt(d); if (k !== over) { over = k; raiseTimer.restart(); } }
+            onExited: { over = ""; raiseTimer.stop(); }
+            onDropped: d => {
+                raiseTimer.stop();
+                if (d.hasUrls && root.dropUrls(d.urls, at(d))) d.accept(Qt.CopyAction);
+                over = "";
+            }
+            Timer { id: raiseTimer; interval: 500; onTriggered: root.raiseEntry(drops.over) }
         }
 
         // Shown on an empty dock so it stays findable on the panel.

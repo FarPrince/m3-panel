@@ -1,11 +1,12 @@
 // M3 Expressive launcher button for a Plasma panel, after caelestia's bar OS
-// icon: the distribution logo in a round accent button that toggles the M3
-// launcher.
+// icon: the distribution logo in a round accent button that opens KDE's
+// Application Launcher (Kickoff), or runs a command of your choice.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5Support
+import org.kde.plasma.workspace.dbus as DBus
 import org.kde.kirigami as Kirigami
 import "common"
 
@@ -16,21 +17,24 @@ PlasmoidItem {
     readonly property var cfg: Plasmoid.configuration
     preferredRepresentation: fullRepresentation
     toolTipMainText: "Launcher"
-    toolTipSubText: "Search apps, files and more"
+    toolTipSubText: cfg.command ? "Search apps, files and more" : "Open the Application Launcher"
 
     readonly property real thickness: Plasmoid.formFactor === PlasmaCore.Types.Planar
         ? Kirigami.Units.gridUnit * 2.2 : vertical ? width : height
     readonly property real slot: M3.slot(thickness)
 
-    // The RPM puts `m3-launcher` on PATH and its `toggle` starts the launcher
-    // if needed. Without it, find a running launcher wherever it was started
-    // from (Quickshell lists each instance's PID, then its config path) and
-    // talk to that one, rather than guessing where its source folder is.
-    readonly property string command: cfg.command
-        || "if command -v m3-launcher >/dev/null; then m3-launcher toggle; "
-         + "else pid=$(qs list --all 2>/dev/null | awk '/Process ID:/ { pid = $3 } "
-         + "/Config path:.*m3-launcher/ { print pid; exit }'); "
-         + "[ -n \"$pid\" ] && qs ipc --pid \"$pid\" call launcher toggle; fi"
+    // With no command set, a click opens KDE's Application Launcher the way
+    // the Meta key does: plasmashell's activateLauncherMenu toggles the
+    // launcher applet (Kickoff, Kicker or the dashboard) on the screen the
+    // pointer is on. That goes through the applet itself rather than a
+    // shortcut, so it works whatever keys are bound, but such an applet must
+    // be on a panel; its popup opens at its own button.
+    function openKickoff() {
+        DBus.SessionBus.asyncCall({
+            service: "org.kde.plasmashell", path: "/PlasmaShell", iface: "org.kde.PlasmaShell",
+            member: "activateLauncherMenu", arguments: []
+        });
+    }
 
     P5Support.DataSource {
         id: exec
@@ -40,7 +44,10 @@ PlasmoidItem {
     // The executable engine ignores a command it is already running, so each
     // click gets a unique (harmless) suffix.
     property int runs: 0
-    function launch() { exec.connectSource(command + " #" + (++runs)); }
+    function launch() {
+        if (cfg.command) exec.connectSource(cfg.command + " #" + (++runs));
+        else openKickoff();
+    }
 
     fullRepresentation: Item {
         implicitWidth: button.width
