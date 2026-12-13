@@ -21,10 +21,11 @@ Requires:       kf6-kcmutils
 # Keep Awake reads the battery through powerdevil's QML module.
 Requires:       powerdevil
 # Optional parts: the volume icon, the phone icon and panel, and the
-# clock's timer sound each load only when these are installed.
+# clock's timer notification and alarm each load only when these are installed.
 Recommends:     plasma-pa
 Recommends:     kde-connect
 Recommends:     kf6-knotifications
+Recommends:     qt6-qtmultimedia
 # Each status icon loads on its own, so these only take away their own icon.
 Recommends:     plasma-pa
 Recommends:     plasma-nm

@@ -13,7 +13,8 @@ KCM.SimpleKCM {
     property alias cfg_showIcon: showIcon.checked
     property alias cfg_showTimer: showTimer.checked
     property string cfg_view
-    property int cfg_timerMinutes
+    property int cfg_timerSeconds
+    property alias cfg_timerSound: timerSound.checked
     property alias cfg_showWeekNumbers: showWeekNumbers.checked
     property var cfg_calendarPlugins: []
     property var cfg_timeZones: []
@@ -89,6 +90,7 @@ KCM.SimpleKCM {
         Item { Kirigami.FormData.isSection: true }
 
         QQC2.CheckBox { id: showTimer; Kirigami.FormData.label: "Popup:"; text: "Timer on the side rail" }
+        QQC2.CheckBox { id: timerSound; text: "Ring when the timer ends" }
         QQC2.CheckBox { id: showWeekNumbers; text: "Week numbers in the month" }
         Repeater {
             model: pluginNames

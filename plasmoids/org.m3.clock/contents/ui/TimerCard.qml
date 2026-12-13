@@ -16,6 +16,40 @@ Rectangle {
 
     implicitHeight: body.implicitHeight + Kirigami.Units.largeSpacing * 2
 
+    readonly property var presets: [1, 5, 10, 25]   // minutes
+    property bool entering: false                   // the custom-length field is open
+    // Whether the current length is one that no preset chip stands for.
+    readonly property bool custom: presets.every(m => timer.total !== m * 60000)
+
+    // Reads a length typed by hand into seconds, or 0 if it isn't one. Bare
+    // numbers are minutes; "1:30" is minutes and seconds, "1:02:03" adds
+    // hours; "1h 20m", "90s" and "1.5h" name their units.
+    function parseLength(str) {
+        const t = str.trim().toLowerCase();
+        if (!t) return 0;
+        let secs = 0;
+        if (/^\d+(\.\d+)?$/.test(t)) secs = parseFloat(t) * 60;
+        else if (/^\d+(:\d{1,2}){1,2}$/.test(t)) {
+            const p = t.split(":").map(Number);
+            if (p.slice(1).some(n => n > 59)) return 0;
+            secs = p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
+        } else if (/^(\d+(\.\d+)?\s*[hms]\s*)+$/.test(t)) {
+            const re = /(\d+(?:\.\d+)?)\s*([hms])/g;
+            let m;
+            while ((m = re.exec(t))) secs += parseFloat(m[1]) * (m[2] === "h" ? 3600 : m[2] === "m" ? 60 : 1);
+        } else return 0;
+        secs = Math.round(secs);
+        return secs >= 1 && secs <= 99 * 3600 ? secs : 0;
+    }
+    function submitCustom() {
+        const secs = parseLength(entry.text);
+        if (secs <= 0) return;
+        timer.set(secs);
+        entering = false;
+    }
+    // Starting the timer closes the field, like the chips folding away.
+    onIdleChanged: if (!idle) entering = false
+
     // Starting the timer folds the preset chips away and slides the buttons up,
     // while +1 min and reset grow out beside start/pause; resetting reverses
     // it. Everything eases rather than jumping, so the card's height (and the
@@ -117,14 +151,15 @@ Rectangle {
                 width: parent.width
                 // Picking a length resets the timer, so the chips stop taking
                 // clicks the moment it starts, not when they've faded out.
-                enabled: card.idle
+                enabled: card.idle && !card.entering
+                visible: !card.entering
                 spacing: 3
                 // Fade faster than the slot folds, so they're gone before the buttons pass.
                 opacity: card.chipsShown * card.chipsShown
                 scale: 0.9 + 0.1 * card.chipsShown
                 transformOrigin: Item.Top
                 Repeater {
-                    model: [1, 5, 10, 25]
+                    model: card.presets
                     Rectangle {
                         id: chip
                         required property int modelData
@@ -144,8 +179,85 @@ Rectangle {
                             font.pointSize: card.pt * 0.8
                             font.weight: Font.Medium
                         }
-                        MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: card.timer.set(chip.modelData) }
+                        MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: card.timer.set(chip.modelData * 60) }
                     }
+                }
+                // Any other length: opens the field below. Lit while the timer
+                // holds a length none of the presets stand for.
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    height: Kirigami.Units.gridUnit * 1.4
+                    radius: height / 2
+                    color: card.custom ? M3.primaryContainer : customArea.containsMouse ? M3.hover : "transparent"
+                    border.width: card.custom ? 0 : 1
+                    border.color: Qt.alpha(M3.textOnSurface, 0.2)
+                    MIcon {
+                        anchors.centerIn: parent
+                        name: "edit"
+                        size: card.pt * 1.1
+                        color: card.custom ? M3.textOnPrimaryContainer : M3.textOnSurfaceVariant
+                    }
+                    MouseArea {
+                        id: customArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: { entry.text = ""; card.entering = true; entry.forceActiveFocus(); }
+                    }
+                }
+              }
+              // The custom length: type it and press Enter (or the tick).
+              RowLayout {
+                width: parent.width
+                visible: card.entering
+                spacing: 3
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: Kirigami.Units.gridUnit * 1.4
+                    radius: height / 2
+                    color: "transparent"
+                    border.width: 1
+                    border.color: entry.text.length > 0 && card.parseLength(entry.text) <= 0 ? M3.error : M3.primary
+                    TextInput {
+                        id: entry
+                        anchors.fill: parent
+                        anchors.leftMargin: Kirigami.Units.largeSpacing
+                        anchors.rightMargin: Kirigami.Units.largeSpacing
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: M3.textOnSurface
+                        selectionColor: M3.primary
+                        selectedTextColor: M3.textOnPrimary
+                        font.family: Kirigami.Theme.defaultFont.family
+                        font.pointSize: card.pt * 0.9
+                        clip: true
+                        // Takes the focus when the field opens; Escape gives it up.
+                        onAccepted: card.submitCustom()
+                        Keys.onEscapePressed: card.entering = false
+                        Text {
+                            anchors.fill: parent
+                            verticalAlignment: Text.AlignVCenter
+                            visible: !entry.text && !entry.activeFocus
+                            text: "5, 1:30, 1h 20m"
+                            color: M3.textOnSurfaceVariant
+                            font: entry.font
+                        }
+                    }
+                }
+                PopupButton {
+                    tone: "filled"
+                    icon: "check"
+                    size: Kirigami.Units.gridUnit * 1.4
+                    tooltip: "Set"
+                    enabled: card.parseLength(entry.text) > 0
+                    onClicked: card.submitCustom()
+                }
+                PopupButton {
+                    tone: "tonal"
+                    icon: "close"
+                    size: Kirigami.Units.gridUnit * 1.4
+                    tooltip: "Cancel"
+                    onClicked: card.entering = false
                 }
               }
             }

@@ -99,7 +99,7 @@ PlasmoidItem {
     // late tick or a suspend can't make it drift.
     QtObject {
         id: countdown
-        property real total: root.cfg.timerMinutes * 60000
+        property real total: root.cfg.timerSeconds * 1000
         property real end: 0            // ms since epoch while running
         property real heldLeft: 0       // ms left while paused
         property real clock: Date.now()
@@ -113,8 +113,9 @@ PlasmoidItem {
             const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), two = n => (n < 10 ? "0" : "") + n;
             return h > 0 ? h + ":" + two(m) + ":" + two(s % 60) : m + ":" + two(s % 60);
         }
-        function set(minutes) { reset(); root.cfg.timerMinutes = minutes; total = minutes * 60000; }
+        function set(seconds) { reset(); root.cfg.timerSeconds = seconds; total = seconds * 1000; }
         function start() {
+            silence();
             finished = false;
             clock = Date.now();
             end = clock + (paused ? heldLeft : total);
@@ -122,17 +123,21 @@ PlasmoidItem {
         }
         function pause() { if (running) { heldLeft = Math.max(1, end - Date.now()); end = 0; } }
         function add(minutes) {
+            silence();
             const ms = minutes * 60000;
             total += ms;
             if (running) end += ms; else if (paused) heldLeft += ms;
             clock = Date.now();
         }
-        function reset() { end = 0; heldLeft = 0; finished = false; total = root.cfg.timerMinutes * 60000; }
+        function reset() { end = 0; heldLeft = 0; finished = false; total = root.cfg.timerSeconds * 1000; silence(); }
         function done() {
             end = 0; heldLeft = 0; finished = true;
             const r = ring.get();
             if (r) { r.text = text(total) + " is up"; r.sendEvent(); }
+            if (root.cfg.timerSound) { const a = alarm.get(); if (a) a.ring(); }
         }
+        // Stops the alarm: starting again, resetting or adding time all count.
+        function silence() { if (alarm.object) alarm.object.hush(); }
     }
     // Four ticks a second keep the ring smooth; the pill's text only changes
     // once a second.
@@ -146,6 +151,7 @@ PlasmoidItem {
         }
     }
     Lazy { id: ring; source: Qt.resolvedUrl("TimerRing.qml") }
+    Lazy { id: alarm; source: Qt.resolvedUrl("TimerAlarm.qml") }
 
     // ---- panel ----------------------------------------------------------------
 

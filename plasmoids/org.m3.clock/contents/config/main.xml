@@ -18,8 +18,10 @@
     <entry name="view" type="String"><default>schedule</default></entry>
     <!-- The countdown timer on the popup's side rail. -->
     <entry name="showTimer" type="Bool"><default>true</default></entry>
-    <!-- The timer's last length, in minutes. -->
-    <entry name="timerMinutes" type="Int"><default>5</default></entry>
+    <!-- The timer's last length, in seconds (it can be any length the user types). -->
+    <entry name="timerSeconds" type="Int"><default>300</default></entry>
+    <!-- Ring an alarm sound when the timer ends. -->
+    <entry name="timerSound" type="Bool"><default>true</default></entry>
     <entry name="showWeekNumbers" type="Bool"><default>false</default></entry>
     <!-- Other time zones shown in the popup and tooltip (IANA ids such as Europe/London). -->
     <entry name="timeZones" type="StringList"><default></default></entry>
