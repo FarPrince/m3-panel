@@ -120,4 +120,4 @@ Without the source folder, do it by hand: `mkdir -p ~/.local/share/m3-panel-safe
 
 ## License
 
-No license has been chosen yet. The bundled Material Icons Round font is Apache 2.0.
+GPL-3.0-or-later. See [LICENSE](LICENSE). The bundled Material Icons Round font is Apache 2.0.

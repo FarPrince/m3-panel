@@ -6,7 +6,7 @@ Summary:        Material 3 Expressive panel widgets for KDE Plasma
 
 # Widget code: personal use, no licence granted. Bundled font: Material
 # Icons Round (Apache-2.0).
-License:        LicenseRef-Proprietary AND Apache-2.0
+License:        GPL-3.0-or-later AND Apache-2.0
 URL:            https://github.com/FarPrince/m3-panel
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
