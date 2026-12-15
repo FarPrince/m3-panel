@@ -1,25 +1,74 @@
-# M3 Panel
+<h1 align="center">M3 Panel</h1>
 
-Material 3 Expressive widgets for the KDE Plasma 6 panel, modelled on the bar in [caelestia-kde](https://github.com/caelestia-kde/caelestia). They are ordinary plasmoids that sit on your existing panel next to [M3 Workspaces](https://github.com/FarPrince/m3-workspaces). They are QML only and have no build step. They use the same colours as M3 Workspaces: Material dark-scheme tones from your Plasma accent.
+<p align="center">
+  <b>Material 3 Expressive widgets for the KDE Plasma 6 panel.</b><br>
+  Eight plasmoids modelled on the bar in <a href="https://github.com/caelestia-kde/caelestia">caelestia-kde</a>. QML only, no build step.
+</p>
 
-| Widget | Id | What it does |
+<!-- TODO screenshot of a panel with the widgets: docs/images/panel.png (tools/check.sh with SHOTS=<dir> saves per-widget images) -->
+
+They are ordinary plasmoids that sit on your existing panel next to [M3 Workspaces](https://github.com/FarPrince/m3-workspaces), and use the same colours: Material dark-scheme tones from your Plasma accent. Take only the ones you want.
+
+## The widgets
+
+| Widget | Id | In short |
 | --- | --- | --- |
-| M3 Dock | `org.m3.dock` | Pinned apps first, then other running apps. Dots count windows, minimised ones included; the focused app's dots join into a bar. An app asking for attention pulses red, then stays red until you go to it, and a speaker marks one playing sound (click it to mute). Hover an app for live previews of its windows: click one to go to it, and middle-click it or press × to close it. Click an app to start it or bring its window forward (clicking the app you're already in does nothing), and click again to cycle through its windows, or set it to show them all in KWin's Window View. Middle-click opens a new window, scrolling cycles an app's windows, and right-click opens a menu like KDE's task manager's: recent places and files (web pages too), the app's own actions (System Settings' pages, a browser's private window), media controls and Mute, Move to Desktop, pin or unpin, More (move, resize, minimise, maximise, fullscreen, keep above or below), configure, close and force close. Recent places need `sqlite3`. Pinned apps keep their slot whether or not they are running. Drag apps to reorder them, drag another app in among the pinned ones to pin it, and drag a pinned app off the dock to unpin it. Drop an app from Kickoff to pin it, or files on an app to open them in it; holding a drag over an app brings its window forward. With many apps open the icons shrink to keep the dock within a share of the screen (half, by default). The gap between pinned and other apps can be turned off or resized in the settings. Meta+1…Meta+0 open the matching entry. |
-| M3 Clock | `org.m3.clock` | The time in bold digits in your desktop font, with an optional date and seconds, stacked on a vertical panel. Click for a calendar after the m3-widgets one: a side rail with the month (event dots, the shown days highlighted), a countdown timer and world clocks, and Schedule, Day, 3 days and Week views of your Plasma calendar events. The popup widens for the multi-day views. While the timer runs, the pill shows the countdown and fills as it goes; when it ends you get KDE's timer notification and an alarm sound (which the settings can turn off). The edit chip beside the preset lengths takes any other length: `5`, `1:30`, `1h 20m` or `90s`. |
-| M3 Status Icons | `org.m3.status` | Caps Lock, microphone (while muted or recording), volume, Bluetooth (one icon per connected device), network, battery and KDE Connect phones (with their battery level; click one for Ring, Browse, Share file and its notifications). Volume and battery can show a percentage. Each icon appears only when it has something to say. Scroll over volume to change it, middle-click to mute, and click to open the matching Plasma applet. |
-| M3 Launcher Button | `org.m3.launcher` | Your distribution's logo. Click opens KDE's Application Launcher (Kickoff), as the Meta key does; keep Kickoff on a panel, since its popup opens at its own button. Its settings can run a command instead, such as `m3-launcher toggle` for [m3-launcher](https://github.com/FarPrince/m3-launcher). |
-| M3 Media | `org.m3.media` | Album art, title, artist and play/pause for the current player. Scroll skips tracks and middle-click plays or pauses. The pill fills as the track plays; click it for a cover-art player with a wavy seek bar, shuffle, repeat and a button that raises the player. Hides when nothing is open. |
-| M3 Keep Awake | `org.m3.keepawake` | A coffee cup that blocks sleep and screen locking. It is the same switch as "Manually block sleep" in Plasma's battery applet. |
-| M3 Notifications | `org.m3.notifications` | A bell in the panel's pill. Click opens KDE's own Notifications widget (history, transfers, Do Not Disturb). That widget has to be in the System Tray, hidden is fine, and have a keyboard shortcut set (right-click it → Configure → Keyboard Shortcuts); without one, the click opens System Settings' Notifications page. |
-| M3 Weather | `org.m3.weather` | The condition icon and temperature from [Open-Meteo](https://open-meteo.com) (no key or account). Click for the current conditions, a 24-hour chart, and the week ahead. The chart shows the temperature with the condition icon, chance and amount of rain, and wind speed and direction every few hours; point at any hour to read its condition ("Light rain", "Sunny"), what would fall (rain, drizzle, sleet, snow, hail, freezing rain or drizzle) and its numbers. Search for your place in its settings; there is no default place. |
+| **M3 Dock** | `org.m3.dock` | Pinned and running apps, with window previews and a full right-click menu |
+| **M3 Clock** | `org.m3.clock` | Time and date, a calendar popup, a countdown timer and world clocks |
+| **M3 Status Icons** | `org.m3.status` | Caps Lock, microphone, volume, Bluetooth, network, battery and KDE Connect phones |
+| **M3 Launcher Button** | `org.m3.launcher` | Your distribution's logo. Opens Kickoff, or any command |
+| **M3 Media** | `org.m3.media` | Album art, title and play/pause for the current player, with a cover-art popup |
+| **M3 Keep Awake** | `org.m3.keepawake` | A coffee cup that blocks sleep and screen locking |
+| **M3 Notifications** | `org.m3.notifications` | A bell that opens KDE's own Notifications widget |
+| **M3 Weather** | `org.m3.weather` | Condition and temperature from [Open-Meteo](https://open-meteo.com), no key or account |
 
-KDE's own System Tray stays on the panel. Once M3 Status Icons is there, you can hide the duplicate entries yourself: open the tray's settings (right-click the tray's arrow → Configure System Tray → Entries) and set **Networks**, **Bluetooth**, **Audio Volume** and **Power and Battery** to "Always hidden".
+<details>
+<summary><b>M3 Dock in detail</b></summary>
+
+Pinned apps first, then other running apps. Dots count windows (minimised ones included), and the focused app's dots join into a bar. An app asking for attention pulses red, then stays red until you go to it. A speaker marks one playing sound (click it to mute).
+
+- **Previews.** Hover an app for live previews of its windows. Click one to go to it, and middle-click it or press × to close it.
+- **Click** an app to start it or bring its window forward (clicking the app you're already in does nothing). Click again to cycle through its windows, or set it to show them all in KWin's Window View. Middle-click opens a new window and scrolling cycles an app's windows.
+- **Right-click** opens a menu like KDE's task manager's: recent places and files (web pages too), the app's own actions (System Settings' pages, a browser's private window), media controls and Mute, Move to Desktop, pin or unpin, More (move, resize, minimise, maximise, fullscreen, keep above or below), configure, close and force close. Recent places need `sqlite3`.
+- **Pinning and reordering.** Pinned apps keep their slot whether or not they're running. Drag apps to reorder them, drag another app in among the pinned ones to pin it, and drag a pinned app off the dock to unpin it. Drop an app from Kickoff to pin it, or files on an app to open them in it. Holding a drag over an app brings its window forward.
+- **Layout.** With many apps open the icons shrink to keep the dock within a share of the screen (half by default). The gap between pinned and other apps can be turned off or resized in the settings.
+- **Meta+1…Meta+0** open the matching entry.
+
+</details>
+
+<details>
+<summary><b>M3 Clock in detail</b></summary>
+
+The time in bold digits in your desktop font, with an optional date and seconds, stacked on a vertical panel. Click for a calendar after the m3-widgets one: a side rail with the month (event dots, the shown days highlighted), a countdown timer and world clocks, and Schedule, Day, 3 days and Week views of your Plasma calendar events. The popup widens for the multi-day views.
+
+While the timer runs, the pill shows the countdown and fills as it goes. When it ends you get KDE's timer notification and an alarm sound (the settings can turn it off). The edit chip beside the preset lengths takes any other length: `5`, `1:30`, `1h 20m` or `90s`.
+
+</details>
+
+<details>
+<summary><b>Status Icons, Launcher Button, Media, Notifications and Weather in detail</b></summary>
+
+**M3 Status Icons.** Caps Lock, microphone (while muted or recording), volume, Bluetooth (one icon per connected device), network, battery and KDE Connect phones (with battery level; click one for Ring, Browse, Share file and its notifications). Volume and battery can show a percentage. Each icon appears only when it has something to say. Scroll over volume to change it, middle-click to mute, and click to open the matching Plasma applet.
+
+**M3 Launcher Button.** Click opens KDE's Application Launcher (Kickoff), as the Meta key does. Keep Kickoff on a panel, since its popup opens at its own button. The settings can run a command instead, such as `m3-launcher toggle` for [m3-launcher](https://github.com/FarPrince/m3-launcher).
+
+**M3 Media.** Album art, title, artist and play/pause for the current player. Scroll skips tracks and middle-click plays or pauses. The pill fills as the track plays. Click it for a cover-art player with a wavy seek bar, shuffle, repeat and a button that raises the player. Hides when nothing is open.
+
+**M3 Keep Awake.** The same switch as "Manually block sleep" in Plasma's battery applet.
+
+**M3 Notifications.** A bell in the panel's pill. Click opens KDE's own Notifications widget (history, transfers, Do Not Disturb). That widget has to be in the System Tray (hidden is fine) and have a keyboard shortcut set (right-click it → Configure → Keyboard Shortcuts). Without one, the click opens System Settings' Notifications page.
+
+**M3 Weather.** Condition icon and temperature. Click for current conditions, a 24-hour chart and the week ahead. The chart shows temperature with the condition icon, chance and amount of rain, and wind speed and direction every few hours. Point at any hour to read its condition, what would fall (rain, drizzle, sleet, snow, hail, freezing rain or drizzle) and its numbers. Search for your place in its settings; there is no default place.
+
+</details>
+
+KDE's own System Tray stays on the panel. Once M3 Status Icons is there, you can hide the duplicates: right-click the tray's arrow → Configure System Tray → Entries, and set **Networks**, **Bluetooth**, **Audio Volume** and **Power and Battery** to "Always hidden".
 
 ## Install
 
 ### From a release
 
-Each [release](https://github.com/FarPrince/m3-panel/releases) has one `org.m3.<name>-<version>.tar.xz` per widget, so you can take only the ones you want:
+Each [release](https://github.com/FarPrince/m3-panel/releases) has one `org.m3.<name>-<version>.tar.xz` per widget:
 
 ```bash
 kpackagetool6 -t Plasma/Applet -i org.m3.dock-*.tar.xz      # first install
@@ -29,18 +78,19 @@ systemctl --user restart plasma-plasmashell                 # so Plasma loads ne
 
 You can also install a downloaded archive from the panel: Add Widgets… → Get New → Install Widget From Local File.
 
-### From the source
+### From source
 
 ```bash
 tools/install.sh all                         # or: tools/install.sh org.m3.dock org.m3.clock
 systemctl --user restart plasma-plasmashell  # so Plasma loads new versions
 ```
 
-Then add the widgets from the panel's "Add Widgets…" list (search "M3"). `tools/build.sh` makes one `.tar.xz` per widget in `dist/`, and each one installs with `kpackagetool6 -t Plasma/Applet -i <file>`.
+Then add the widgets from the panel's "Add Widgets…" list (search "M3"). `tools/build.sh` makes one `.tar.xz` per widget in `dist/`.
 
-## If Plasma won't start
+<details>
+<summary><b>If Plasma won't start</b></summary>
 
-QML errors only ever break the widget they're in, but the KDE modules these widgets use are native code and could, after a bad update, crash plasmashell at login. To get your desktop back, open a terminal (or a text console with Ctrl+Alt+F3) and, from the source folder, run:
+QML errors only break the widget they're in, but the KDE modules these widgets use are native code and could, after a bad update, crash plasmashell at login. To get your desktop back, open a terminal (or a text console with Ctrl+Alt+F3) and, from the source folder, run:
 
 ```bash
 tools/safe-mode.sh
@@ -54,10 +104,20 @@ systemctl --user reset-failed plasma-plasmashell; systemctl --user restart plasm
 
 Plasma shows each missing widget as a placeholder and keeps your layout and settings. Once the cause is fixed, `tools/safe-mode.sh --restore` puts the widgets back. The script doesn't change any of Plasma's own files or settings.
 
-Without the source folder, do the same by hand: `mkdir -p ~/.local/share/m3-panel-safe-mode && mv ~/.local/share/plasma/plasmoids/org.m3.* ~/.local/share/m3-panel-safe-mode/`.
+Without the source folder, do it by hand: `mkdir -p ~/.local/share/m3-panel-safe-mode && mv ~/.local/share/plasma/plasmoids/org.m3.* ~/.local/share/m3-panel-safe-mode/`.
+
+</details>
 
 ## Notes
 
 - Status icons, keep-awake, media and notifications use Plasma's own private QML modules, the same ones its applets use. A Plasma update can change those. Each status icon loads on its own, so if a module breaks, that icon disappears and the rest stay.
-- The dock can copy your pins from KDE's task manager: Configure M3 Dock → "Copy pins from KDE's task manager". This only reads Plasma's config.
+- The dock can copy your pins from KDE's task manager (Configure M3 Dock → "Copy pins from KDE's task manager"). This only reads Plasma's config.
 - Fonts: Material Icons Round (Apache 2.0) is bundled. Text uses your desktop font.
+
+## Contributing
+
+[CLAUDE.md](CLAUDE.md) covers the layout and conventions. `tools/check.sh` loads every package in `plasmawindowed` and fails on QML errors.
+
+## License
+
+No license has been chosen yet. The bundled Material Icons Round font is Apache 2.0.
