@@ -19,6 +19,7 @@
 #                                               the widget still only reads it
 set -uo pipefail
 cd "$(dirname "$0")/.."
+here=$PWD
 tools/sync-common.sh >/dev/null
 ids=("$@"); [ ${#ids[@]} -eq 0 ] && ids=($(ls plasmoids))
 status=0
@@ -102,6 +103,8 @@ hook = '''
     Item { Component.onCompleted: { root.expanded = true; if (root.demo !== undefined) root.demo = true; } }
 ''' % (2500, out, out)
 i = src.rstrip().rfind('}')
+if path.endswith("org.m3.weather/contents/ui/main.qml"):
+    hook = hook.replace("root.expanded = true;", 'root.expanded = true; root.cfg.place = "Sampleville"; root.cfg.latitude = 10; root.cfg.longitude = 10;', 1)
 if path.endswith("org.m3.dock/contents/ui/main.qml"):
     hook = hook.replace("root.expanded = true;", 'root.expanded = true; root.cfg.launchers = ["applications:demo-notes.desktop", "applications:demo-files.desktop", "applications:demo-music.desktop", "applications:demo-photos.desktop", "applications:demo-terminal.desktop"];', 1)
 hook = hook.replace("__POPUP__", popup).replace("__SIZE__", size)
@@ -114,12 +117,38 @@ PY
     # its sockets there, so a test copy of the clock that starts a private
     # Akonadi would otherwise replace the real server's sockets and cut every
     # app (plasmashell's calendar too) off from it until Akonadi restarts.
+    # Screenshots of the media widget need a player, and of the weather widget
+    # a forecast: both are invented (a pretend MPRIS player on the private bus,
+    # a canned Open-Meteo reply for an invented place), never real ones.
+    launch=(plasmawindowed "$id"); extraenv=()
+    if [ -n "${SHOTS:-}" ] && [ -z "${LIVEBUS:-}" ]; then
+        if [ "$id" = org.m3.media ]; then
+            python3 -c '
+import sys; from PIL import Image, ImageDraw
+im = Image.new("RGB", (400, 400)); d = ImageDraw.Draw(im)
+for y in range(400): d.line([(0, y), (400, y)], fill=(40 + y // 4, 70 + y // 6, 150 - y // 5))
+d.ellipse((110, 110, 290, 290), fill=(250, 200, 90)); d.ellipse((150, 100, 330, 280), fill=(60, 90, 170))
+im.save(sys.argv[1])' "$T/cover.png"
+            launch=(bash -c 'python3 "$1" "$2" & p=$!; trap "kill $p 2>/dev/null" EXIT TERM; sleep 1; plasmawindowed "$3" & wait $!' _ "$here/tools/demo-mpris.py" "$T/cover.png" "$id")
+        elif [ "$id" = org.m3.weather ]; then
+            python3 tools/demo-weather.py > "$T/forecast.json"
+            extraenv=(QML_XHR_ALLOW_FILE_READ=1)
+            python3 - "$T/data/plasma/plasmoids/$id/contents/ui/WeatherSource.qml" "$T/forecast.json" <<'PY'
+import sys
+path, fixture = sys.argv[1:]
+src = open(path).read()
+src = src.replace('xhr.open("GET", url);', 'xhr.open("GET", "file://%s");' % fixture)
+src = src.replace('if (xhr.status !== 200) {', 'if (xhr.status !== 200 && xhr.status !== 0) {')
+open(path, "w").write(src)
+PY
+        fi
+    fi
     run=$XDG_RUNTIME_DIR
     if [ -z "${LIVEBUS:-}" ]; then run=$T/run; mkdir -p "$run"; chmod 700 "$run"; fi
     out=$(cd "$T" && XDG_RUNTIME_DIR=$run XDG_DATA_HOME=$T/data XDG_DATA_DIRS=$T/data:/usr/share XDG_CONFIG_HOME=$T/config \
         QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=kde QT_FORCE_STDERR_LOGGING=1 \
         QT_LOGGING_RULES="*.debug=false;kf.plasma.quick=true;qml=true;js=true" \
-        timeout ${WAIT:-8} "${runner[@]}" plasmawindowed "$id" 2>&1)
+        env "${extraenv[@]}" timeout ${WAIT:-8} "${runner[@]}" "${launch[@]}" 2>&1)
     errs=$(echo "$out" | grep -E '\.qml:[0-9]+|error when loading|TypeError|ReferenceError|is not a type|not installed|Cannot assign|Component is not ready' \
         | grep -v 'Component is not ready' \
         | grep -v 'workspace/calendar/DayDelegate.qml:238:13: Unable to assign \[undefined\] to QString' \
