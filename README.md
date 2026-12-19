@@ -13,16 +13,16 @@ They are ordinary plasmoids that sit on your existing panel next to [M3 Workspac
 
 ## The widgets
 
-| Widget | Id | In short |
-| --- | --- | --- |
-| **M3 Dock** | `org.m3.dock` | Pinned and running apps, with window previews and a full right-click menu |
-| **M3 Clock** | `org.m3.clock` | Time and date, a calendar popup, a countdown timer and world clocks |
-| **M3 Status Icons** | `org.m3.status` | Caps Lock, microphone, volume, Bluetooth, network, battery and KDE Connect phones |
-| **M3 Launcher Button** | `org.m3.launcher` | Your distribution's logo. Opens Kickoff, or any command |
-| **M3 Media** | `org.m3.media` | Album art, title and play/pause for the current player, with a cover-art popup |
-| **M3 Keep Awake** | `org.m3.keepawake` | A coffee cup that blocks sleep and screen locking |
-| **M3 Notifications** | `org.m3.notifications` | A bell that opens KDE's own Notifications widget |
-| **M3 Weather** | `org.m3.weather` | Condition and temperature from [Open-Meteo](https://open-meteo.com), no key or account |
+| Widget | Look | Id | In short |
+| --- | --- | --- | --- |
+| **M3 Dock** | <img src="docs/images/dock.png" width="233" alt="The M3 Dock with five pinned apps"> | `org.m3.dock` | Pinned and running apps, with window previews and a full right-click menu |
+| **M3 Clock** | <img src="docs/images/clock.png" width="152" alt="The M3 Clock pill showing the date and time"> | `org.m3.clock` | Time and date, a calendar popup, a countdown timer and world clocks |
+| **M3 Status Icons** | <img src="docs/images/status.png" width="153" alt="The M3 Status Icons pill with a phone, network and battery"> | `org.m3.status` | Caps Lock, microphone, volume, Bluetooth, network, battery and KDE Connect phones |
+| **M3 Launcher Button** | <img src="docs/images/launcher.png" width="66" alt="The M3 Launcher Button"> | `org.m3.launcher` | Your distribution's logo. Opens Kickoff, or any command |
+| **M3 Media** | <img src="docs/images/media.png" width="298" alt="The M3 Media pill with a track playing"> | `org.m3.media` | Album art, title and play/pause for the current player, with a cover-art popup |
+| **M3 Keep Awake** | <img src="docs/images/keepawake.png" width="66" alt="The M3 Keep Awake button"> | `org.m3.keepawake` | A coffee cup that blocks sleep and screen locking |
+| **M3 Notifications** | <img src="docs/images/notifications.png" width="66" alt="The M3 Notifications bell"> | `org.m3.notifications` | A bell that opens KDE's own Notifications widget |
+| **M3 Weather** | <img src="docs/images/weather.png" width="90" alt="The M3 Weather pill showing 8 degrees"> | `org.m3.weather` | Condition and temperature from [Open-Meteo](https://open-meteo.com), no key or account |
 
 <details>
 <summary><b>M3 Dock in detail</b></summary>
@@ -40,6 +40,10 @@ Pinned apps first, then other running apps. Dots count windows (minimised ones i
 
 <details>
 <summary><b>M3 Clock in detail</b></summary>
+
+<p align="center">
+  <img src="docs/images/clock-popup.png" width="560" alt="The M3 Clock calendar popup with the month, a timer, world clocks and a schedule of events">
+</p>
 
 The time in bold digits in your desktop font, with an optional date and seconds, stacked on a vertical panel. Click for a calendar after the m3-widgets one: a side rail with the month (event dots, the shown days highlighted), a countdown timer and world clocks, and Schedule, Day, 3 days and Week views of your Plasma calendar events. The popup widens for the multi-day views.
 
@@ -59,6 +63,10 @@ While the timer runs, the pill shows the countdown and fills as it goes. When it
 **M3 Keep Awake.** The same switch as "Manually block sleep" in Plasma's battery applet.
 
 **M3 Notifications.** A bell in the panel's pill. Click opens KDE's own Notifications widget (history, transfers, Do Not Disturb). That widget has to be in the System Tray (hidden is fine) and have a keyboard shortcut set (right-click it → Configure → Keyboard Shortcuts). Without one, the click opens System Settings' Notifications page.
+
+<p align="center">
+  <img src="docs/images/weather-popup.png" width="330" alt="The M3 Weather popup with current conditions, a 24-hour chart and the week ahead">
+</p>
 
 **M3 Weather.** Condition icon and temperature. Click for current conditions, a 24-hour chart and the week ahead. The chart shows temperature with the condition icon, chance and amount of rain, and wind speed and direction every few hours. Point at any hour to read its condition, what would fall (rain, drizzle, sleet, snow, hail, freezing rain or drizzle) and its numbers. Search for your place in its settings; there is no default place.
 
