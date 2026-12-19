@@ -7,6 +7,13 @@
 # Usage: tools/check.sh [package-id ...]        (default: all)
 #        SHOTS=/some/dir tools/check.sh ...     also saves <id>-compact.png and
 #                                               <id>-full.png into that dir
+#        PANEL_THICKNESS=46 SHOTS=... tools/check.sh ...
+#                                               sizes the widgets as on a panel of that
+#                                               thickness (in px; the desktop default
+#                                               is about 40) so the shots match a real panel
+#        POPUP_SIZES=org.m3.clock=708x602,... SHOTS=... tools/check.sh ...
+#                                               grabs those popups at that size (px) instead
+#                                               of their default size
 #        LIVEBUS=1 tools/check.sh ...           use the session bus instead, to
 #                                               picture live data (media players);
 #                                               the widget still only reads it
@@ -37,12 +44,31 @@ for id in "${ids[@]}"; do
     [ -f ~/.config/plasmashellrc ] && awk '/^\[/{on = ($0 == "[PIMEventsPlugin]")} on' ~/.config/plasmashellrc > "$T/config/plasmawindowedrc"
     if [ -n "${SHOTS:-}" ]; then
         mkdir -p "$SHOTS"
+        # Invented apps for the dock's pins, so a shot never shows the apps you
+        # really have installed or pinned.
+        mkdir -p "$T/data/applications"
+        for a in "Notes:accessories-text-editor" "Files:system-file-manager" "Music:multimedia-audio-player" "Photos:folder-pictures" "Terminal:utilities-terminal"; do
+            n=${a%%:*}; printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nExec=true\n' "$n" "${a#*:}" > "$T/data/applications/demo-${n,,}.desktop"
+        done
         # Test-only hook, added to the temporary copy: grab both representations
         # and quit.
         python3 - "$T/data/plasma/plasmoids/$id/contents/ui/main.qml" "$SHOTS/$id" <<'PY'
 import sys, re
 path, out = sys.argv[1], sys.argv[2]
 src = open(path).read()
+import os
+if os.environ.get("PANEL_THICKNESS"):
+    src = src.replace("Kirigami.Units.gridUnit * 2.2", os.environ["PANEL_THICKNESS"])
+popup = ""
+size = ""
+sz = dict(kv.split("=") for kv in os.environ.get("POPUP_SIZES", "").split(",") if "=" in kv)
+m = re.search(r"org\.m3\.\w+", path)
+if m and m.group(0) in sz:
+    w, h = sz[m.group(0)].split("x")
+    size = "f.anchors.fill = undefined; f.x = 0; f.y = 0; f.width = %s; f.height = %s;" % (w, h)
+    popup = ("if (f) { f.parent = root; f.width = %s; f.height = %s; }"
+             " if (root.Window.window) { root.Window.window.width = %s; root.Window.window.height = %s; }") % (w, h, w, h)
+    src = re.sub(r"(\nimport [^\n]*\n)(?!import )", r"\1import QtQuick.Window\n", src, count=1)
 hook = '''
     Timer {
         running: true; interval: %d
@@ -62,7 +88,12 @@ hook = '''
                 f.height = L && L.preferredHeight > 0 ? L.preferredHeight : Math.max(f.implicitHeight, 450);
             }
             const done = () => Qt.callLater(Qt.quit);
-            const grabFull = () => f ? f.grabToImage(r => { r.saveToFile("%s-full.png"); done(); }) : done();
+            const grabFull = () => { __POPUP__
+                if (!f) { done(); return; }
+                // Give the resized window time to lay out before grabbing.
+                const t = Qt.createQmlObject("import QtQuick; Timer { interval: 700; running: true }", root);
+                t.triggered.connect(() => { __SIZE__ f.grabToImage(r => { r.saveToFile("%s-full.png"); done(); }); });
+            };
             if (c) c.grabToImage(r => { r.saveToFile("%s-compact.png"); grabFull(); }); else grabFull();
         }
     }
@@ -71,6 +102,9 @@ hook = '''
     Item { Component.onCompleted: { root.expanded = true; if (root.demo !== undefined) root.demo = true; } }
 ''' % (2500, out, out)
 i = src.rstrip().rfind('}')
+if path.endswith("org.m3.dock/contents/ui/main.qml"):
+    hook = hook.replace("root.expanded = true;", 'root.expanded = true; root.cfg.launchers = ["applications:demo-notes.desktop", "applications:demo-files.desktop", "applications:demo-music.desktop", "applications:demo-photos.desktop", "applications:demo-terminal.desktop"];', 1)
+hook = hook.replace("__POPUP__", popup).replace("__SIZE__", size)
 src = src[:i] + hook + src[i:]
 src = src.replace("Component.onCompleted: refresh()", "")
 open(path, "w").write(src)
