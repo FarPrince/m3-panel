@@ -5,7 +5,9 @@
   Eight plasmoids modelled on the bar in <a href="https://github.com/caelestia-kde/caelestia">caelestia-kde</a>. QML only, no build step.
 </p>
 
-<!-- TODO screenshot of a panel with the widgets: docs/images/panel.png (tools/check.sh with SHOTS=<dir> saves per-widget images) -->
+<p align="center">
+  <img src="docs/images/panel.png" width="760" alt="A Plasma panel with the M3 launcher, keep awake, weather, status, notifications and clock widgets, and the clock's calendar popup open below it">
+</p>
 
 They are ordinary plasmoids that sit on your existing panel next to [M3 Workspaces](https://github.com/FarPrince/m3-workspaces), and use the same colours: Material dark-scheme tones from your Plasma accent. Take only the ones you want.
 
