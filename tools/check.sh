@@ -66,7 +66,9 @@ hook = '''
             if (c) c.grabToImage(r => { r.saveToFile("%s-compact.png"); grabFull(); }); else grabFull();
         }
     }
-    Component.onCompleted: { root.expanded = true; if (root.demo !== undefined) root.demo = true; }
+    // In its own item: a widget may already have a Component.onCompleted of
+    // its own, and a second one on the root is a QML error.
+    Item { Component.onCompleted: { root.expanded = true; if (root.demo !== undefined) root.demo = true; } }
 ''' % (2500, out, out)
 i = src.rstrip().rfind('}')
 src = src[:i] + hook + src[i:]
