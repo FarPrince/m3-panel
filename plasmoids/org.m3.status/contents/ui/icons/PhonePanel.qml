@@ -24,10 +24,10 @@ Item {
     readonly property bool hasBattery: !!battery && battery.hasBattery
     readonly property real pt: Kirigami.Theme.defaultFont.pointSize
 
-    KDEConnect.PluginChecker { id: ringCheck; device: panel.device; pluginName: "findmyphone" }
-    KDEConnect.PluginChecker { id: sftpCheck; device: panel.device; pluginName: "sftp" }
-    KDEConnect.PluginChecker { id: shareCheck; device: panel.device; pluginName: "share" }
-    KDEConnect.PluginChecker { id: notesCheck; device: panel.device; pluginName: "notifications" }
+    KDEConnect.PluginChecker { id: ringCheck; onDeviceChanged: pluginsChanged(); device: panel.device; pluginName: "findmyphone" }
+    KDEConnect.PluginChecker { id: sftpCheck; onDeviceChanged: pluginsChanged(); device: panel.device; pluginName: "sftp" }
+    KDEConnect.PluginChecker { id: shareCheck; onDeviceChanged: pluginsChanged(); device: panel.device; pluginName: "share" }
+    KDEConnect.PluginChecker { id: notesCheck; onDeviceChanged: pluginsChanged(); device: panel.device; pluginName: "notifications" }
 
     function ring() { KDEConnect.FindMyPhoneDbusInterfaceFactory.create(deviceId).ring(); }
     function browse() { KDEConnect.SftpDbusInterfaceFactory.create(deviceId).startBrowsing(); host.expanded = false; }
@@ -41,6 +41,9 @@ Item {
         fileMode: QtDialogs.FileDialog.OpenFiles
         onAccepted: panel.share(selectedFiles)
     }
+
+    // KDE Connect renamed isAnyDimissable (sic); read whichever this version has.
+    readonly property bool canDismissAll: !!(notes.isAnyDismissable || notes.isAnyDimissable)
 
     // Phones send text with a little HTML in it (<br/>, &quot;): turn it
     // into plain lines. Tags go first and &amp; last, so "&amp;lt;" stays
@@ -137,7 +140,7 @@ Item {
                 }
             }
             PopupButton {
-                visible: notes.isAnyDimissable
+                visible: panel.canDismissAll
                 icon: "clear_all"
                 size: Kirigami.Units.gridUnit * 2
                 tooltip: "Dismiss all"
