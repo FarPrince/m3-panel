@@ -77,6 +77,7 @@ Item {
                     height: block.tight ? block.height : implicitHeight
                     verticalAlignment: block.tight ? Text.AlignVCenter : Text.AlignTop
                     text: block.modelData.event.title
+                    textFormat: Text.PlainText
                     color: block.content
                     font.pointSize: col.pt * (col.compact ? 0.78 : 0.9)
                     font.weight: Font.DemiBold

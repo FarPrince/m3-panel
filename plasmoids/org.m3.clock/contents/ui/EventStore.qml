@@ -66,10 +66,15 @@ Item {
         for (const cal of [first, second, third, fourth].filter(c => c.wanted)) {
             let list = [];
             try { list = cal.daysModel.eventsForDate(day) || []; } catch (e) { continue; }
+            // The calendars overlap, so the same event can come from several of
+            // them. Counted per calendar, so two alike events in one calendar
+            // both show while a copy from the next one doesn't.
+            const here = {};
             for (const e of list) {
-                const key = e.title + "|" + e.startDateTime.getTime() + "|" + e.eventType;
-                if (seen[key]) continue;
-                seen[key] = true;
+                const key = [e.title, Number(e.startDateTime), Number(e.endDateTime), e.eventType, e.eventColor].join("|");
+                here[key] = (here[key] || 0) + 1;
+                if (here[key] <= (seen[key] || 0)) continue;
+                seen[key] = here[key];
                 out.push({ title: e.title || "", description: e.description || "", start: e.startDateTime, end: e.endDateTime,
                            allDay: e.isAllDay, color: e.eventColor || "", type: kind(e.eventType) });
             }
