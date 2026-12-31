@@ -22,6 +22,7 @@ KCM.SimpleKCM {
         { id: "phone", name: "Phone (KDE Connect)", icon: "kdeconnect" },
         { id: "bluetooth", name: "Bluetooth", icon: "preferences-system-bluetooth" },
         { id: "network", name: "Network", icon: "network-wireless" },
+        { id: "profile", name: "Power profile (when it isn't Balanced)", icon: "speedometer" },
         { id: "battery", name: "Battery", icon: "battery-good" }
     ]
     // Shown icons in their order, then the hidden ones.

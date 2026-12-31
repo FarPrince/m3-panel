@@ -20,8 +20,16 @@
     <entry name="showTimer" type="Bool"><default>true</default></entry>
     <!-- The timer's last length, in seconds (it can be any length the user types). -->
     <entry name="timerSeconds" type="Int"><default>300</default></entry>
+    <!-- A timer that is running or paused, so a restart of Plasma doesn't lose it. Written by the
+         clock itself, never by the settings page. -->
+    <entry name="timerState" type="String"><default></default></entry>
     <!-- Ring an alarm sound when the timer ends. -->
     <entry name="timerSound" type="Bool"><default>true</default></entry>
+    <!-- Name the next event in the pill shortly before it starts. Off by default: it loads the
+         calendars at login, rather than when the popup first opens. -->
+    <entry name="showNextEvent" type="Bool"><default>false</default></entry>
+    <!-- How long before, in minutes. -->
+    <entry name="nextEventLead" type="Int"><default>60</default></entry>
     <entry name="showWeekNumbers" type="Bool"><default>false</default></entry>
     <!-- Other time zones shown in the popup and tooltip (IANA ids such as Europe/London). -->
     <entry name="timeZones" type="StringList"><default></default></entry>

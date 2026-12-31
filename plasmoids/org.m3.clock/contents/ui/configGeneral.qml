@@ -16,6 +16,10 @@ KCM.SimpleKCM {
     property int cfg_timerSeconds
     property alias cfg_timerSound: timerSound.checked
     property alias cfg_showWeekNumbers: showWeekNumbers.checked
+    property alias cfg_showNextEvent: showNextEvent.checked
+    property alias cfg_nextEventLead: nextEventLead.value
+    // timerState has no cfg_ property on purpose: this page would write back the
+    // copy it opened with and undo a timer started in the meantime.
     property var cfg_calendarPlugins: []
     property var cfg_timeZones: []
 
@@ -43,6 +47,14 @@ KCM.SimpleKCM {
         QQC2.CheckBox { id: showSeconds; text: "Show seconds" }
         QQC2.CheckBox { id: showDate; Kirigami.FormData.label: "Show:"; text: "Weekday and date" }
         QQC2.CheckBox { id: showIcon; text: "Calendar icon" }
+        QQC2.CheckBox { id: showNextEvent; text: "Next event, before it starts (loads your calendars at login)" }
+        QQC2.SpinBox {
+            id: nextEventLead
+            enabled: showNextEvent.checked
+            from: 5; to: 720; stepSize: 5
+            textFromValue: v => v + " min before"
+            valueFromText: t => parseInt(t)
+        }
 
         Item { Kirigami.FormData.isSection: true }
 

@@ -13,6 +13,9 @@ IconButton {
     PlasmaNM.ConnectionIcon { id: connection }
 
     readonly property string breeze: connection.connectionIcon || ""
+    // Plasma adds "-locked" to the icon's name while a VPN (WireGuard
+    // included) that NetworkManager runs is up.
+    readonly property bool vpn: /-locked$/.test(breeze)
     readonly property string glyph: {
         const n = breeze;
         if (!n) return "";
@@ -34,8 +37,17 @@ IconButton {
     }
 
     icon: glyph
-    tooltip: "Network"
+    tooltip: vpn ? "Network, VPN on" : "Network"
     subText: String(status.activeConnections || "").replace(/<[^>]*>/g, "")
+    // The VPN's lock, in the corner of the icon.
+    MIcon {
+        visible: net.vpn
+        x: Math.round(net.size * 0.62)
+        y: Math.round(net.size * 0.56)
+        name: "lock"
+        size: net.size * 0.36
+        color: M3.primary
+    }
     opacity: connection.connecting ? 0.55 : 1
     SequentialAnimation on opacity {
         running: connection.connecting
