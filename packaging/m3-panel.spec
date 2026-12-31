@@ -1,6 +1,6 @@
 # Build: packaging/build-rpm.sh  (the RPM lands in rpmbuild/, which git ignores)
 Name:           m3-panel
-Version:        0.2.0
+Version:        0.6.0
 Release:        1%{?dist}
 Summary:        Material 3 Expressive panel widgets for KDE Plasma
 
@@ -58,9 +58,9 @@ done
 find "$dest" -name '*.qmlc' -delete
 
 %check
-# Every package must say the version this RPM ships.
+# The widgets carry versions of their own, so each only has to name one.
 for meta in %{buildroot}%{_datadir}/plasma/plasmoids/*/metadata.json; do
-    python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))["KPlugin"]["Version"]; sys.exit(v != sys.argv[2] and sys.argv[1] + " says " + v)' "$meta" %{version}
+    python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))["KPlugin"].get("Version"); sys.exit(None if v else sys.argv[1] + " has no version")' "$meta"
 done
 
 %files
@@ -69,6 +69,9 @@ done
 %{_datadir}/plasma/plasmoids/org.m3.*/
 
 %changelog
+* Thu Dec 31 2026 FarPrince - 0.6.0-1
+- Widgets now carry their own versions; this follows the newest of them
+
 * Sat Nov 14 2026 FarPrince - 0.2.0-1
 - Weather widget; reworked clock, media and status popups
 - Performance and reliability fixes; tools/safe-mode.sh recovery

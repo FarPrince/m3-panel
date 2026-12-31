@@ -67,6 +67,14 @@ PlasmoidItem {
     onProgressChanged: resync()
     onPlayingChanged: resync()
     onRateChanged: resync()
+    // A new track that starts at the position last reported (0, usually)
+    // changes nothing above, and the fill carried on from the old track's
+    // start, so begin again and ask where the player is.
+    onLengthChanged: restartFill()
+    function restartFill() {
+        resync();
+        if (hasPlayer) player.updatePosition();
+    }
     Timer {
         // A quarter pixel per tick, but never faster than 24 fps (the same slow
         // clock material-3-expressive-qt uses for its travelling wave).
@@ -101,6 +109,7 @@ PlasmoidItem {
     property real labelOpacity: 1
     property real artScale: 1
     onTrackKeyChanged: {
+        restartFill();
         if (shownTitle === "" || !hasPlayer) { shownTitle = title; shownArtist = artist; return; }
         songChange.restart();
     }
@@ -132,6 +141,7 @@ PlasmoidItem {
     // Nothing to show in the popup: close it if the player quits while it's open.
     onHasPlayerChanged: if (!hasPlayer) expanded = false
 
+    toolTipTextFormat: Text.PlainText    // titles come from web pages too
     toolTipMainText: hasPlayer ? title : "No media playing"
     toolTipSubText: hasPlayer ? [artist, player.album].filter(s => s).join(" — ") : ""
 
@@ -377,6 +387,7 @@ PlasmoidItem {
                 Text {
                     Layout.fillWidth: true
                     text: root.title
+                    textFormat: Text.PlainText
                     color: M3.textOnSurface
                     font.pointSize: full.pt * 1.5
                     font.weight: Font.Bold
@@ -385,6 +396,7 @@ PlasmoidItem {
                 Text {
                     Layout.fillWidth: true
                     text: [root.artist, root.hasPlayer ? root.player.album : ""].filter(s => s).join(" — ")
+                    textFormat: Text.PlainText
                     color: M3.textOnSurfaceVariant
                     font.pointSize: full.pt
                     elide: Text.ElideRight

@@ -9,9 +9,17 @@ Grid {
     property var host
     property real size: 28
     readonly property var adapter: BluezQt.Manager.usableAdapter
-    // A phone that KDE Connect already shows is left out here.
-    readonly property var connected: (BluezQt.Manager.connectedDevices || [])
-        .filter(d => !(host && host.phoneViaKdeConnect && glyphFor(d.icon) === "phone_android"))
+    // A phone that KDE Connect already shows is left out here. The two go by
+    // name; with just one phone on each side they are taken as the same phone
+    // even so, as its KDE Connect name can be changed.
+    readonly property var connected: {
+        const all = Array.from(BluezQt.Manager.connectedDevices || []);
+        const names = (host ? host.kdeConnectPhones : []).map(n => n.trim().toLowerCase());
+        if (names.length === 0) return all;
+        const phones = all.filter(d => glyphFor(d.icon) === "phone_android");
+        if (names.length === 1 && phones.length === 1) return all.filter(d => d !== phones[0]);
+        return all.filter(d => !(phones.indexOf(d) >= 0 && names.indexOf(String(d.name || "").trim().toLowerCase()) >= 0));
+    }
     readonly property bool shown: BluezQt.Manager.adapters.length > 0
     rows: host && host.vertical ? -1 : 1
     columns: host && host.vertical ? 1 : -1

@@ -29,7 +29,8 @@ IconButton {
             return ["signal_wifi_0_bar", "network_wifi_1_bar", "network_wifi_2_bar", "network_wifi_3_bar", "signal_wifi_4_bar"][Math.max(0, Math.min(4, bars < 0 ? 4 : bars))];
         }
         if (n.indexOf("limited") >= 0) return "wifi_find";
-        if (n.indexOf("disconnected") >= 0 || n.indexOf("offline") >= 0) return "public_off";
+        // "network-unavailable": NetworkManager is off, or no device is usable.
+        if (n.indexOf("disconnected") >= 0 || n.indexOf("offline") >= 0 || n.indexOf("unavailable") >= 0) return "public_off";
         return "lan";
     }
 

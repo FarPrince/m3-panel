@@ -60,6 +60,7 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: button.label
+            textFormat: Text.PlainText
             color: button.labelColor
             font.pixelSize: Math.round(button.size * 0.4)
             font.weight: Font.Medium
@@ -73,7 +74,9 @@ Item {
     MouseArea {
         id: mouse
         anchors.fill: parent
-        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+        // Not the right button: that press belongs to Plasma, which opens the
+        // widget's menu with it.
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
         onClicked: m => button.clicked(m)
         onWheel: w => button.wheel(w)
     }
@@ -82,5 +85,7 @@ Item {
         active: button.tooltip !== ""
         mainText: button.tooltip
         subText: button.subText
+        // Device and network names come from outside, so never as markup.
+        textFormat: Text.PlainText
     }
 }
