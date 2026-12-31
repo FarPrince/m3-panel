@@ -25,13 +25,12 @@ PlasmoidItem {
     readonly property bool hasPlace: cfg.place !== ""
     readonly property var now: weather.current
     function deg(t) { return Math.round(t) + "°"; }
-    function hourText(t) { return Qt.formatTime(t, Locale.ShortFormat); }
     // "Rain from 14:00 to 16:00", "Snow until 9:00".
     readonly property string rainText: {
         const r = weather.nextRain;
         if (!r) return "";
-        if (r.falling) return r.kind + (r.end ? " until " + hourText(r.end) : " for the rest of the day");
-        return r.kind + " from " + hourText(r.time) + (r.end ? " to " + hourText(r.end) : "");
+        if (r.falling) return r.kind + (r.end ? " until " + M3.timeText(r.end) : " for the rest of the day");
+        return r.kind + " from " + M3.timeText(r.time) + (r.end ? " to " + M3.timeText(r.end) : "");
     }
     // In the pill only shortly before it starts; once it falls, the condition icon says so.
     readonly property bool rainSoon: cfg.showRain && !!now && !!weather.nextRain && !weather.nextRain.falling
@@ -113,7 +112,7 @@ PlasmoidItem {
                 rightPadding: 4
                 color: M3.textOnSurfaceVariant
                 font.pixelSize: Math.round(root.slot * 0.42)
-                text: root.rainSoon ? root.hourText(weather.nextRain.time) : ""
+                text: root.rainSoon ? M3.timeText(weather.nextRain.time) : ""
             }
             Text {
                 visible: !root.vertical && root.cfg.showCondition && !!root.now
@@ -265,7 +264,7 @@ PlasmoidItem {
                     Text {
                         Layout.fillWidth: true
                         visible: weather.error !== ""
-                        text: weather.error + ", showing " + Qt.formatTime(weather.updated, Locale.ShortFormat)
+                        text: weather.error + ", showing " + M3.timeText(weather.updated)
                         color: M3.error
                         font.pointSize: root.pt * 0.85
                         elide: Text.ElideRight
@@ -291,7 +290,7 @@ PlasmoidItem {
                 Fact {
                     visible: !!facts.day && !!facts.day.sunrise && !!facts.day.sunset
                     icon: "wb_twilight"
-                    label: visible ? root.hourText(facts.day.sunrise) + " – " + root.hourText(facts.day.sunset) : ""
+                    label: visible ? M3.timeText(facts.day.sunrise) + " – " + M3.timeText(facts.day.sunset) : ""
                 }
                 Fact {
                     visible: !!facts.day && facts.day.uv >= 0

@@ -47,28 +47,30 @@ Pinned apps first, then other running apps. Dots count windows (minimised ones i
 
 The time in bold digits in your desktop font, with an optional date and seconds, stacked on a vertical panel. Click for a calendar after the m3-widgets one: a side rail with the month (event dots, the shown days highlighted), a countdown timer and world clocks, and Schedule, Day, 3 days and Week views of your Plasma calendar events. The popup widens for the multi-day views.
 
-While the timer runs, the pill shows the countdown and fills as it goes. When it ends you get KDE's timer notification and an alarm sound (the settings can turn it off). The edit chip beside the preset lengths takes any other length: `5`, `1:30`, `1h 20m` or `90s`.
+While the timer runs, the pill shows the countdown and fills as it goes. When it ends you get KDE's timer notification and an alarm sound (the settings can turn it off). The edit chip beside the preset lengths takes any other length: `5`, `1:30`, `1h 20m` or `90s`. A timer carries on after Plasma restarts.
+
+The pill can also show your next event with its title and time ("in 12 min"), starting an hour before it by default. It's off at first, because it loads your calendars at login: turn it on in the settings.
 
 </details>
 
 <details>
 <summary><b>Status Icons, Launcher Button, Media, Notifications and Weather in detail</b></summary>
 
-**M3 Status Icons.** Caps Lock, microphone (while muted or recording), volume, Bluetooth (one icon per connected device), network, battery and KDE Connect phones (with battery level; click one for Ring, Browse, Share file and its notifications). Volume and battery can show a percentage. Each icon appears only when it has something to say. Scroll over volume to change it, middle-click to mute, and click to open the matching Plasma applet.
+**M3 Status Icons.** Caps Lock, microphone (while muted or recording), volume, Bluetooth (one icon per connected device), network (with a lock while a NetworkManager VPN is up), power profile (when it isn't Balanced), battery and KDE Connect phones (with battery level; click one for Ring, Browse, Share file and its notifications, which you can reply to where the app allows it). Volume and battery can show a percentage. Each icon appears only when it has something to say. Scroll over volume to change it, middle-click to mute, and click to open the matching Plasma applet.
 
-**M3 Launcher Button.** Click opens KDE's Application Launcher (Kickoff), as the Meta key does. Keep Kickoff on a panel, since its popup opens at its own button. The settings can run a command instead, such as `m3-launcher toggle` for [m3-launcher](https://github.com/FarPrince/m3-launcher).
+**M3 Launcher Button.** Click opens KDE's Application Launcher (Kickoff), as the Meta key does. Right-click has Lock Screen, Log Out, Restart and Shut Down, the last three with KDE's own confirmation. Keep Kickoff on a panel, since its popup opens at its own button. The settings can run a command instead, such as `m3-launcher toggle` for [m3-launcher](https://github.com/FarPrince/m3-launcher).
 
-**M3 Media.** Album art, title, artist and play/pause for the current player. Scroll skips tracks and middle-click plays or pauses. The pill fills as the track plays. Click it for a cover-art player with a wavy seek bar, shuffle, repeat and a button that raises the player. Hides when nothing is open.
+**M3 Media.** Album art, title, artist and play/pause for the current player. Scroll skips tracks and middle-click plays or pauses. The pill fills as the track plays. Click it for a cover-art player with a wavy seek bar, shuffle, repeat and a button that raises the player. With two or more players open, it also lets you pick which one to follow. Hides when nothing is open.
 
-**M3 Keep Awake.** The same switch as "Manually block sleep" in Plasma's battery applet.
+**M3 Keep Awake.** The same switch as "Manually block sleep" in Plasma's battery applet. Right-click to keep awake for 30 minutes, 1, 2 or 4 hours; the button shows the time left.
 
-**M3 Notifications.** A bell in the panel's pill. Click opens KDE's own Notifications widget (history, transfers, Do Not Disturb). That widget has to be in the System Tray (hidden is fine) and have a keyboard shortcut set (right-click it → Configure → Keyboard Shortcuts). Without one, the click opens System Settings' Notifications page.
+**M3 Notifications.** A bell in the panel's pill, crossed out while Do Not Disturb is on. Middle-click turns Do Not Disturb on or off. Click opens KDE's own Notifications widget (history, transfers, Do Not Disturb). That widget has to be in the System Tray (hidden is fine) and have a keyboard shortcut set (right-click it → Configure → Keyboard Shortcuts). Without one, the click opens System Settings' Notifications page.
 
 <p align="center">
   <img src="docs/images/weather-popup.png" width="330" alt="The M3 Weather popup with current conditions, a 24-hour chart and the week ahead">
 </p>
 
-**M3 Weather.** Condition icon and temperature. Click for current conditions, a 24-hour chart and the week ahead. The chart shows temperature with the condition icon, chance and amount of rain, and wind speed and direction every few hours. Point at any hour to read its condition, what would fall (rain, drizzle, sleet, snow, hail, freezing rain or drizzle) and its numbers. Search for your place in its settings; there is no default place.
+**M3 Weather.** Condition icon and temperature, with an umbrella and a time when rain or snow is due within three hours. Click for current conditions, when it will rain, sunrise, sunset and UV, a 24-hour chart and the week ahead. The chart shows temperature with the condition icon, chance and amount of rain, and wind speed and direction every few hours. Point at any hour to read its condition, what would fall (rain, drizzle, sleet, snow, hail, freezing rain or drizzle) and its numbers. Search for your place in its settings; there is no default place.
 
 </details>
 

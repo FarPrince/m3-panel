@@ -85,7 +85,7 @@ PlasmoidItem {
     toolTipMainText: ""
     toolTipSubText: ""
     readonly property string tipTitle: on ? "Keeping awake" : "Keep awake"
-    readonly property string tipText: minutesLeft > 0 ? "Sleep and screen locking are blocked until " + Qt.formatTime(new Date(until), Locale.ShortFormat) + ". Click to allow them now."
+    readonly property string tipText: minutesLeft > 0 ? "Sleep and screen locking are blocked until " + M3.timeText(new Date(until)) + ". Click to allow them now."
         : on ? "Sleep and screen locking are blocked. Click to allow them."
         : appsBlocking ? "Blocked by " + apps.join(", ")
         : inhibition.isManuallyInhibitedError ? "Couldn't block sleep" : "Click to block sleep and screen locking, right-click to set a time"

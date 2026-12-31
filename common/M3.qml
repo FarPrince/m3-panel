@@ -48,4 +48,11 @@ QtObject {
 
     // Size of a pill and its icons for a given panel thickness.
     function slot(thickness) { return Math.max(22, Math.round(thickness * 0.66)); }
+
+    // A time of day as the locale writes it, without seconds. (Passing
+    // Locale.ShortFormat to Qt.formatTime gives the ISO form, seconds included:
+    // it takes the number for a Qt.DateFormat.)
+    function timeText(t) {
+        return Qt.formatTime(t, Qt.locale().timeFormat(Locale.ShortFormat).replace(/[:.]ss/, ""));
+    }
 }
