@@ -135,6 +135,7 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     text: panel.deviceName
+                    textFormat: Text.PlainText
                     color: M3.textOnSurface
                     font.pointSize: panel.pt * 1.3
                     font.weight: Font.Bold
@@ -276,8 +277,8 @@ Item {
                             verticalCenter: parent.verticalCenter
                         }
                         spacing: 1
-                        Text { Layout.fillWidth: true; text: panel.plain(note.model.appName); color: M3.primary; font.pointSize: panel.pt * 0.8; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; visible: text !== ""; text: panel.plain(note.model.title); color: M3.textOnSurface; font.pointSize: panel.pt; font.weight: Font.Medium; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: panel.plain(note.model.appName); textFormat: Text.PlainText; color: M3.primary; font.pointSize: panel.pt * 0.8; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; visible: text !== ""; text: panel.plain(note.model.title); textFormat: Text.PlainText; color: M3.textOnSurface; font.pointSize: panel.pt; font.weight: Font.Medium; elide: Text.ElideRight }
                         Text {
                             Layout.fillWidth: true
                             visible: text !== ""
@@ -304,7 +305,7 @@ Item {
         ColumnLayout {
             anchors.centerIn: parent
             MIcon { Layout.alignment: Qt.AlignHCenter; name: "upload"; size: Kirigami.Units.gridUnit * 2.5; color: M3.textOnPrimaryContainer }
-            Text { Layout.alignment: Qt.AlignHCenter; text: "Send to " + panel.deviceName; color: M3.textOnPrimaryContainer; font.pointSize: panel.pt * 1.2; font.weight: Font.Medium }
+            Text { Layout.alignment: Qt.AlignHCenter; text: "Send to " + panel.deviceName; textFormat: Text.PlainText; color: M3.textOnPrimaryContainer; font.pointSize: panel.pt * 1.2; font.weight: Font.Medium }
         }
     }
 }
