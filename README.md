@@ -64,7 +64,7 @@ The pill can also show your next event with its title and time ("in 12 min"), st
 
 **M3 Keep Awake.** The same switch as "Manually block sleep" in Plasma's battery applet. Right-click to keep awake for 30 minutes, 1, 2 or 4 hours; the button shows the time left.
 
-**M3 Notifications.** A bell in the panel's pill, crossed out while Do Not Disturb is on. Middle-click turns Do Not Disturb on or off. Click opens KDE's own Notifications widget (history, transfers, Do Not Disturb). That widget has to be in the System Tray (hidden is fine) and have a keyboard shortcut set (right-click it → Configure → Keyboard Shortcuts). Without one, the click opens System Settings' Notifications page.
+**M3 Notifications.** A bell in the panel's pill, crossed out while Do Not Disturb is on. It fills and shows a number while notifications are unread (the setting can turn that off). Middle-click turns Do Not Disturb on or off. Click opens KDE's own Notifications widget (history, transfers, Do Not Disturb). That widget has to be in the System Tray (hidden is fine) and have a keyboard shortcut set (right-click it → Configure → Keyboard Shortcuts). Without one, the click opens System Settings' Notifications page and the tooltip says how to set it, because Plasma only registers the shortcut once it has keys.
 
 <p align="center">
   <img src="docs/images/weather-popup.png" width="330" alt="The M3 Weather popup with current conditions, a 24-hour chart and the week ahead">
