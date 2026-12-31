@@ -67,4 +67,4 @@ Private-bus runs also get their own `XDG_RUNTIME_DIR`: a private Akonadi otherwi
 
 For a release, bump `KPlugin.Version` in the `metadata.json` of each widget that changed, commit, then run `tools/build.sh`, which writes `dist/<id>-<version>.tar.xz` from the working tree (so build from a clean one). Test each one with `kpackagetool6 -t Plasma/Applet -p "$(mktemp -d)" -i <archive>`. GitHub releases carry these per-widget archives, not an RPM.
 
-`packaging/` still builds a single RPM of all eight (`packaging/build-rpm.sh`; the spec's `%check` wants every widget at the spec's `Version`), but it is not published.
+`packaging/` still builds a single RPM of all eight (`packaging/build-rpm.sh`; widgets carry their own versions, so the spec's `%check` only wants each one to have a version), but it is not published.
