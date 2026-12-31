@@ -34,7 +34,7 @@ Pinned apps first, then other running apps. Dots count windows (minimised ones i
 - **Right-click** opens a menu like KDE's task manager's: recent places and files (web pages too), the app's own actions (System Settings' pages, a browser's private window), media controls and Mute, Move to Desktop, pin or unpin, More (move, resize, minimise, maximise, fullscreen, keep above or below), configure, close and force close. Recent places need `sqlite3`.
 - **Pinning and reordering.** Pinned apps keep their slot whether or not they're running. Drag apps to reorder them, drag another app in among the pinned ones to pin it, and drag a pinned app off the dock to unpin it. Drop an app from Kickoff to pin it, or files on an app to open them in it. Holding a drag over an app brings its window forward.
 - **Layout.** With many apps open the icons shrink to keep the dock within a share of the screen (half by default). The gap between pinned and other apps can be turned off or resized in the settings.
-- **Meta+1…Meta+0** open the matching entry.
+- **Meta+1…Meta+9** open the matching entry. The tenth has no keys until you give it some in System Settings → Shortcuts.
 
 </details>
 
