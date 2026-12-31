@@ -36,6 +36,28 @@ PlasmoidItem {
         });
     }
 
+    // Leaving, on the button's right-click menu. Log out, restart and shut down
+    // open KDE's own confirmation screen (its session service, as Kickoff's
+    // buttons do), so nothing here ends the session by itself.
+    function session(member) {
+        DBus.SessionBus.asyncCall({
+            service: "org.kde.LogoutPrompt", path: "/LogoutPrompt", iface: "org.kde.LogoutPrompt",
+            member: member, arguments: []
+        });
+    }
+    function lockScreen() {
+        DBus.SessionBus.asyncCall({
+            service: "org.freedesktop.ScreenSaver", path: "/ScreenSaver", iface: "org.freedesktop.ScreenSaver",
+            member: "Lock", arguments: []
+        });
+    }
+    Plasmoid.contextualActions: [
+        PlasmaCore.Action { text: "Lock Screen"; icon.name: "system-lock-screen"; onTriggered: root.lockScreen() },
+        PlasmaCore.Action { text: "Log Out…"; icon.name: "system-log-out"; onTriggered: root.session("promptLogout") },
+        PlasmaCore.Action { text: "Restart…"; icon.name: "system-reboot"; onTriggered: root.session("promptReboot") },
+        PlasmaCore.Action { text: "Shut Down…"; icon.name: "system-shutdown"; onTriggered: root.session("promptShutDown") }
+    ]
+
     P5Support.DataSource {
         id: exec
         engine: "executable"

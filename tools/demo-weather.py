@@ -25,10 +25,14 @@ daily = {"time": [d.isoformat() for d in days],
          "weather_code": [[1, 3, 61, 2, 0, 80, 2][i % 7] for i in range(len(days))],
          "temperature_2m_max": [17 + i % 4 for i in range(len(days))],
          "temperature_2m_min": [8 + i % 3 for i in range(len(days))],
-         "precipitation_probability_max": [10, 20, 70, 30, 5, 60, 25][:len(days)]}
+         "precipitation_probability_max": [10, 20, 70, 30, 5, 60, 25][:len(days)],
+         "sunrise": [f"{d.isoformat()}T06:{12 + i:02d}" for i, d in enumerate(days)],
+         "sunset": [f"{d.isoformat()}T20:{31 - i:02d}" for i, d in enumerate(days)],
+         "uv_index_max": [5.4, 3.1, 2.2, 4.8, 6.9, 1.7, 4.0][:len(days)]}
 i = hours.index(now)
 current = {"time": now.strftime("%Y-%m-%dT%H:00"), "temperature_2m": hourly["temperature_2m"][i],
            "relative_humidity_2m": 58, "apparent_temperature": hourly["temperature_2m"][i] - 1.5,
            "weather_code": hourly["weather_code"][i], "wind_speed_10m": round(hourly["wind_speed_10m"][i], 1),
            "is_day": hourly["is_day"][i]}
-print(json.dumps({"current": current, "hourly": hourly, "daily": daily}))
+offset = int(dt.datetime.now().astimezone().utcoffset().total_seconds())
+print(json.dumps({"utc_offset_seconds": offset, "current": current, "hourly": hourly, "daily": daily}))

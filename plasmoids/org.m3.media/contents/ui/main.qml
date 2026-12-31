@@ -359,6 +359,59 @@ PlasmoidItem {
                 }
             }
 
+            // Which player to follow, once there are two or more: "auto" (Plasma's
+            // own pick, whichever is playing) and then each player's icon.
+            Row {
+                id: picker
+                anchors { top: parent.top; left: parent.left; margins: Kirigami.Units.largeSpacing }
+                visible: players.count > 2
+                spacing: Kirigami.Units.smallSpacing
+                readonly property real side: Kirigami.Units.gridUnit * 2
+                Repeater {
+                    id: players
+                    model: mpris
+                    Rectangle {
+                        id: choice
+                        required property int index
+                        required property string identity
+                        required property string iconName
+                        required property bool isMultiplexer
+                        readonly property bool current: mpris.currentIndex === index
+                        width: picker.side
+                        height: width
+                        radius: width / 2
+                        color: current ? M3.primary : Qt.rgba(0, 0, 0, choiceArea.containsMouse ? 0.55 : 0.4)
+                        Behavior on color { ColorAnimation { duration: M3.durFast } }
+                        MIcon {
+                            anchors.centerIn: parent
+                            visible: choice.isMultiplexer
+                            name: "auto_awesome"
+                            size: parent.width * 0.55
+                            color: choice.current ? M3.textOnPrimary : "white"
+                        }
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            visible: !choice.isMultiplexer
+                            width: Math.round(parent.width * 0.6)
+                            height: width
+                            source: choice.iconName || "emblem-music-symbolic"
+                        }
+                        MouseArea {
+                            id: choiceArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: mpris.currentIndex = choice.index
+                        }
+                        PlasmaCore.ToolTipArea {
+                            anchors.fill: parent
+                            mainText: choice.isMultiplexer ? "Follow whichever is playing" : choice.identity
+                            textFormat: Text.PlainText
+                        }
+                    }
+                }
+            }
+
             // Raise the player's window.
             PopupButton {
                 anchors { top: parent.top; right: parent.right; margins: Kirigami.Units.largeSpacing }

@@ -13,8 +13,13 @@ PlasmoidItem {
 
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     preferredRepresentation: fullRepresentation
-    toolTipMainText: "Notifications"
+    toolTipMainText: quiet ? "Do Not Disturb is on" : "Notifications"
     toolTipSubText: "Open the notification history"
+
+    // Do Not Disturb: the bell is crossed out while it's on, and a middle-click
+    // switches it.
+    Loader { id: dnd; source: "DoNotDisturb.qml" }
+    readonly property bool quiet: dnd.item !== null && dnd.item.on
 
     readonly property real thickness: Plasmoid.formFactor === PlasmaCore.Types.Planar
         ? Kirigami.Units.gridUnit * 2.2 : vertical ? width : height
@@ -46,8 +51,12 @@ PlasmoidItem {
             padding: 4
             IconButton {
                 size: root.slot
-                icon: "notifications"
-                onClicked: root.openNotifications()
+                icon: root.quiet ? "notifications_off" : "notifications"
+                iconColor: root.quiet ? M3.textOnSurfaceVariant : checked ? M3.textOnPrimary : M3.textOnSurface
+                onClicked: m => {
+                    if (m.button !== Qt.MiddleButton) root.openNotifications();
+                    else if (dnd.item) dnd.item.toggle();
+                }
             }
         }
     }
