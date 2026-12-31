@@ -61,9 +61,10 @@ QtObject {
 
     // An hour of the place's own day, or one of its times, as a Date that
     // formats to the same digits here whatever our own time zone.
+    function atTime(h, m) { return new Date(2000, 0, 1, h, m); }
     function placeTime(list, i) {
         const m = /T(\d\d):(\d\d)/.exec(list && list[i] || "");
-        return m ? new Date(2000, 0, 1, parseInt(m[1]), parseInt(m[2])) : null;
+        return m ? atTime(parseInt(m[1]), parseInt(m[2])) : null;
     }
 
     // ---- what's falling next ------------------------------------------------------
@@ -83,7 +84,7 @@ QtObject {
     readonly property var nextRain: {
         const hour = 3600000, enough = imperial ? 0.004 : 0.1;
         const wet = h => h.precip >= enough && h.pop >= 40;
-        const from = h => new Date(2000, 0, 1, (h.hour + 23) % 24);
+        const from = h => atTime((h.hour + 23) % 24, 0);
         const ahead = hourly.filter(h => h.at > clock && h.at - hour < clock + 12 * hour);
         const first = ahead.findIndex(wet);
         if (first < 0) return null;

@@ -207,6 +207,8 @@ PlasmoidItem {
     // On a panel the pill follows its thickness; on the desktop it uses a panel-like size.
     readonly property real thickness: Plasmoid.formFactor === PlasmaCore.Types.Planar ? Kirigami.Units.gridUnit * 2.2 : vertical ? width : height
     readonly property real slot: M3.slot(thickness)
+    // The size of the pill's secondary text (countdown, next event, date).
+    readonly property int smallText: Math.round(slot * 0.4)
 
     compactRepresentation: MouseArea {
         id: compact
@@ -253,7 +255,7 @@ PlasmoidItem {
                     text: countdown.finished ? "Done" : countdown.text(countdown.left)
                     color: countdown.finished ? M3.error : M3.textOnSurfaceVariant
                     font.family: root.family
-                    font.pixelSize: Math.round(root.slot * 0.4)
+                    font.pixelSize: root.smallText
                     font.weight: Font.Medium
                     font.features: { "tnum": 1 }
                 }
@@ -285,7 +287,7 @@ PlasmoidItem {
                     elide: Text.ElideRight
                     color: M3.textOnSurface
                     font.family: root.family
-                    font.pixelSize: Math.round(root.slot * 0.4)
+                    font.pixelSize: root.smallText
                     font.weight: Font.Medium
                 }
                 Text {
@@ -293,7 +295,7 @@ PlasmoidItem {
                     text: root.upcoming ? root.upcoming.when : ""
                     color: M3.textOnSurfaceVariant
                     font.family: root.family
-                    font.pixelSize: Math.round(root.slot * 0.4)
+                    font.pixelSize: root.smallText
                     font.weight: Font.Medium
                     font.features: { "tnum": 1 }
                 }
@@ -313,7 +315,7 @@ PlasmoidItem {
                 horizontalAlignment: Text.AlignHCenter
                 color: M3.textOnSurfaceVariant
                 font.family: root.family
-                font.pixelSize: Math.round(root.slot * 0.4)
+                font.pixelSize: root.smallText
                 font.weight: Font.Medium
                 lineHeight: 0.9
             }
