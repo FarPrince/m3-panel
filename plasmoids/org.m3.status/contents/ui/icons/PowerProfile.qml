@@ -16,9 +16,10 @@ IconButton {
 
     icon: saving ? "energy_savings_leaf" : "speed"
     tooltip: saving ? "Power Save" : "Performance"
-    // A profile an app asked for ends with it; one the user picked stays.
-    subText: control.degradationReason !== "" && performance ? "Running below full speed for now"
-        : control.activeProfile !== control.configuredProfile && control.configuredProfile !== "" ? "Asked for by an app or the battery level"
-        : "Power profile"
+    // Apps can ask for a profile while they run; name them, as the profile then
+    // isn't one the user chose.
+    readonly property var askers: Array.from(control.profileHolds || [])
+        .filter(h => h.Profile === control.activeProfile).map(h => String(h.Name || "")).filter(n => n)
+    subText: askers.length > 0 ? "Asked for by " + askers.join(", ") : "Power profile"
     onClicked: host.openPopup("battery", "kcm_powerdevilprofilesconfig")
 }
