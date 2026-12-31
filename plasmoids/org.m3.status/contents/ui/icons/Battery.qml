@@ -36,6 +36,7 @@ Row {
     WheelSteps { id: wheelSteps; rightIsUp: true }
 
     IconButton {
+        inkFit: true
         size: bat.size
         icon: bat.charging ? "battery_charging_full"
             : bat.full || bat.percent >= 95 ? "battery_full"

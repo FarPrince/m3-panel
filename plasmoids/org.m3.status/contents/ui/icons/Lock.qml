@@ -5,6 +5,7 @@ import "../common"
 
 IconButton {
     id: lock
+    inkFit: true
     property var host
     KeyboardIndicator.KeyState { id: caps; key: Qt.Key_CapsLock }
     readonly property bool shown: caps.locked
