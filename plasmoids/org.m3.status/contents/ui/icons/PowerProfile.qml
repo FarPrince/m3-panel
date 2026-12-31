@@ -7,6 +7,8 @@ import "../common"
 
 IconButton {
     id: profile
+    inkFit: true
+    slotIcon: "speed"
     property var host
     BatteryMonitor.PowerProfilesControl { id: control }
 

@@ -6,6 +6,8 @@ import "../common"
 
 IconButton {
     id: net
+    inkFit: true
+    slotIcon: "signal_wifi_4_bar"
     property var host
     readonly property bool shown: glyph !== ""
 

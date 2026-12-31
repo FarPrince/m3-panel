@@ -7,6 +7,8 @@ import "../common"
 
 IconButton {
     id: mic
+    inkFit: true
+    slotIcon: "mic_off"
     property var host
     readonly property var source: PlasmaPA.PreferredDevice.source
     readonly property bool muted: !!source && source.muted

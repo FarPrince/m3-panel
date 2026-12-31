@@ -6,6 +6,8 @@ import "../common"
 
 IconButton {
     id: vol
+    inkFit: true
+    slotIcon: "volume_up"
     property var host
     readonly property var sink: PlasmaPA.PreferredDevice.sink
     readonly property bool shown: !!sink

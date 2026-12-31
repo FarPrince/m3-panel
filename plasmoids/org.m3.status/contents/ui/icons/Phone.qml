@@ -52,6 +52,7 @@ Grid {
             readonly property bool tablet: String(model.iconName || "").indexOf("tablet") >= 0
 
             IconButton {
+                inkFit: true
                 size: phones.size
                 icon: device.tablet ? "tablet_android" : "phone_android"
                 tooltip: device.model.name || "Phone"
