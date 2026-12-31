@@ -23,7 +23,7 @@ Grid {
     readonly property bool shown: BluezQt.Manager.adapters.length > 0
     rows: host && host.vertical ? -1 : 1
     columns: host && host.vertical ? 1 : -1
-    spacing: 2
+    spacing: 0
 
     function glyphFor(icon) {
         const n = String(icon || "");

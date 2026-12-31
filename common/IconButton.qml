@@ -23,12 +23,14 @@ Item {
     signal wheel(var event)
 
     readonly property bool hasLabel: label !== ""
-    // With a label the icon and text sit as one centred group, with the same
-    // inset on both ends of the pill and a small gap between them.
+    // With a label the icon and text sit as one group. The icon keeps the
+    // margin it has in a plain button, so labelled and plain icons space out
+    // the same; the text end gets a little more, as glyphs end with side room.
     readonly property real iconSize: size * 0.64
-    readonly property real inset: Math.round(size * 0.24)
+    readonly property real inset: Math.round((size - iconSize) / 2)
+    readonly property real endInset: Math.round(size * 0.26)
     readonly property real gap: Math.round(size * 0.12)
-    implicitWidth: hasLabel ? inset + iconSize + gap + labelRow.implicitWidth + inset : size
+    implicitWidth: hasLabel ? inset + iconSize + gap + labelRow.implicitWidth + endInset : size
     implicitHeight: size
 
     Rectangle {
