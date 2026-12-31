@@ -13,8 +13,10 @@ PlasmoidItem {
 
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     preferredRepresentation: fullRepresentation
-    toolTipMainText: "Notifications"
-    toolTipSubText: "Open the notification history"
+    // Plasma only draws a widget's own tooltip around its compact form, which
+    // this widget doesn't use, so the button shows its own.
+    toolTipMainText: ""
+    toolTipSubText: ""
 
     readonly property real thickness: Plasmoid.formFactor === PlasmaCore.Types.Planar
         ? Kirigami.Units.gridUnit * 2.2 : vertical ? width : height
@@ -47,6 +49,8 @@ PlasmoidItem {
             IconButton {
                 size: root.slot
                 icon: "notifications"
+                tooltip: "Notifications"
+                subText: "Open the notification history"
                 onClicked: root.openNotifications()
             }
         }

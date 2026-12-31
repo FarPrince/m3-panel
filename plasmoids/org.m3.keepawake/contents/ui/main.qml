@@ -34,8 +34,12 @@ PlasmoidItem {
         else inhibition.inhibit("Keep awake is on in the M3 panel");
     }
 
-    toolTipMainText: on ? "Keeping awake" : "Keep awake"
-    toolTipSubText: on ? "Sleep and screen locking are blocked. Click to allow them."
+    // Plasma only draws a widget's own tooltip around its compact form, which
+    // this widget doesn't use, so the button shows these itself.
+    toolTipMainText: ""
+    toolTipSubText: ""
+    readonly property string tipTitle: on ? "Keeping awake" : "Keep awake"
+    readonly property string tipText: on ? "Sleep and screen locking are blocked. Click to allow them."
         : appsBlocking ? "Blocked by " + apps.join(", ")
         : inhibition.isManuallyInhibitedError ? "Couldn't block sleep" : "Click to block sleep and screen locking"
 
@@ -57,7 +61,9 @@ PlasmoidItem {
                 size: root.slot
                 icon: "coffee"
                 checked: root.on
-                iconColor: root.on ? M3.textOnPrimary : M3.textOnSurface
+                iconColor: root.on ? M3.textOnPrimary : root.appsBlocking ? M3.primary : M3.textOnSurface
+                tooltip: root.tipTitle
+                subText: root.tipText
                 onClicked: root.toggle()
             }
         }

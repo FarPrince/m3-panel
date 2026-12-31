@@ -16,8 +16,10 @@ PlasmoidItem {
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     readonly property var cfg: Plasmoid.configuration
     preferredRepresentation: fullRepresentation
-    toolTipMainText: "Launcher"
-    toolTipSubText: cfg.command ? "Search apps, files and more" : "Open the Application Launcher"
+    // Plasma only draws a widget's own tooltip around its compact form, which
+    // this widget doesn't use, so the button shows its own.
+    toolTipMainText: ""
+    toolTipSubText: ""
 
     readonly property real thickness: Plasmoid.formFactor === PlasmaCore.Types.Planar
         ? Kirigami.Units.gridUnit * 2.2 : vertical ? width : height
@@ -88,6 +90,11 @@ PlasmoidItem {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.launch()
+            }
+            PlasmaCore.ToolTipArea {
+                anchors.fill: parent
+                mainText: "Launcher"
+                subText: root.cfg.command ? "Search apps, files and more" : "Open the Application Launcher"
             }
         }
     }
