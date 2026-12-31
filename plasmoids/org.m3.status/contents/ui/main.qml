@@ -26,8 +26,8 @@ PlasmoidItem {
 
     // Ids from the settings -> icon files.
     readonly property var files: ({ lock: "Lock", mic: "Mic", volume: "Volume", phone: "Phone", bluetooth: "Bluetooth", network: "Network", profile: "PowerProfile", battery: "Battery" })
-    // Set by the KDE Connect icon while it shows a phone; Bluetooth then skips phones.
-    property bool phoneViaKdeConnect: false
+    // Names of the phones the KDE Connect icon shows; Bluetooth skips those.
+    property var kdeConnectPhones: []
     readonly property var order: {
         const list = (cfg.icons || []).filter(id => files[id] !== undefined);
         if (list.indexOf("phone") < 0 && !cfg.phoneAsked) {

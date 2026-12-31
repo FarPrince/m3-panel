@@ -13,8 +13,10 @@ PlasmoidItem {
 
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     preferredRepresentation: fullRepresentation
-    toolTipMainText: quiet ? "Do Not Disturb is on" : "Notifications"
-    toolTipSubText: "Open the notification history"
+    // Plasma only draws a widget's own tooltip around its compact form, which
+    // this widget doesn't use, so the button shows its own.
+    toolTipMainText: ""
+    toolTipSubText: ""
 
     // Do Not Disturb: the bell is crossed out while it's on, and a middle-click
     // switches it.
@@ -53,6 +55,8 @@ PlasmoidItem {
                 size: root.slot
                 icon: root.quiet ? "notifications_off" : "notifications"
                 iconColor: root.quiet ? M3.textOnSurfaceVariant : checked ? M3.textOnPrimary : M3.textOnSurface
+                tooltip: root.quiet ? "Do Not Disturb is on" : "Notifications"
+                subText: "Open the notification history" + (dnd.item ? "\nMiddle-click to turn Do Not Disturb " + (root.quiet ? "off" : "on") : "")
                 onClicked: m => {
                     if (m.button !== Qt.MiddleButton) root.openNotifications();
                     else if (dnd.item) dnd.item.toggle();

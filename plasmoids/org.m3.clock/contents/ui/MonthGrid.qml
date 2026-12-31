@@ -34,7 +34,9 @@ ColumnLayout {
         const s = store.startOfDay(rangeStart).getTime(), t = d.getTime();
         return t >= s && t < store.addDays(rangeStart, rangeDays).getTime();
     }
-    // ISO 8601 week number.
+    // ISO 8601 week number. A row is named after its Monday: with weeks that
+    // start on Sunday or Saturday the row's first days end the week before.
+    readonly property int mondayAt: (8 - firstDay) % 7
     function weekOf(d) {
         const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 3 - (d.getDay() + 6) % 7);
         const jan4 = new Date(t.getFullYear(), 0, 4);
@@ -100,7 +102,7 @@ ColumnLayout {
                 Text {
                     visible: slot.isWeek
                     anchors.centerIn: parent
-                    text: slot.isWeek ? grid.weekOf(grid.cells[slot.dayIndex + 1]) : ""
+                    text: slot.isWeek ? grid.weekOf(grid.cells[slot.dayIndex + 1 + grid.mondayAt]) : ""
                     color: Qt.alpha(M3.textOnSurfaceVariant, 0.6)
                     font.pointSize: grid.pt * 0.75
                 }

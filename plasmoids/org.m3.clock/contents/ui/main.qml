@@ -23,8 +23,9 @@ PlasmoidItem {
     // ---- time -----------------------------------------------------------------
 
     property date now: new Date()
-    // Fire on the next whole second or minute, so the display never lags the
-    // real clock by up to a minute after a wake from sleep.
+    // Fires on the next whole second or minute. The wait stands still while the
+    // computer sleeps, so after a wake (or a change of the system time) it would
+    // end late; the time engine below reports those, and the clock starts afresh.
     Timer {
         id: tick
         running: true
@@ -67,15 +68,18 @@ PlasmoidItem {
         connectedSources: ["Local"].concat(root.cfg.timeZones || [])
         interval: 60000
         intervalAlignment: P5Support.Types.AlignToMinute
+        onNewData: source => { if (source === "Local") root.refresh(); }
     }
     function zoneInfo(id) {
         const d = zones.data[id], local = zones.data["Local"];
         if (!d || !local) return null;
-        const shift = (d["Offset"] - local["Offset"]) * 1000;
-        const when = new Date(now.getTime() + shift);
-        const hours = shift / 3600000;
-        const dayDiff = Math.round((new Date(when.getFullYear(), when.getMonth(), when.getDate())
-                                    - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+        const hours = (d["Offset"] - local["Offset"]) / 3600;
+        // The zone's wall clock, read through the UTC getters: as a local time
+        // it would shift by an hour around our own daylight-saving change.
+        const there = new Date(now.getTime() + d["Offset"] * 1000);
+        const when = new Date(2000, 0, 1, there.getUTCHours(), there.getUTCMinutes());
+        const dayDiff = Math.round((Date.UTC(there.getUTCFullYear(), there.getUTCMonth(), there.getUTCDate())
+                                    - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
         return {
             city: String(d["Timezone City"] || id.split("/").pop()).replace(/_/g, " "),
             time: Qt.formatTime(when, twelveHour ? "h:mm AP" : "hh:mm"),

@@ -156,6 +156,7 @@ ListView {
                         Text {
                             width: parent.width
                             text: row.modelData.title
+                            textFormat: Text.PlainText
                             color: row.content
                             font.pointSize: view.pt
                             font.weight: Font.DemiBold

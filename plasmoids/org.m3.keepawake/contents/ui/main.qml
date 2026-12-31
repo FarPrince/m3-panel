@@ -46,10 +46,14 @@ PlasmoidItem {
     function keepFor(minutes) {
         clock = Date.now();
         until = clock + minutes * 60000;
+        askedAt = clock;
         if (!on) inhibition.inhibit("Keep awake is on in the M3 panel");
     }
-    // Switched off here or in KDE's battery applet: the time goes with it.
-    onOnChanged: if (!on) until = 0
+    // Switched off here or in KDE's battery applet: the time goes with it. So
+    // does a time whose block never came (the request failed), or it would later
+    // apply to a block switched on elsewhere without one.
+    property real askedAt: 0
+    onOnChanged: if (!on || Date.now() - askedAt > 10000) until = 0
     // Against the clock rather than one long timer, which would stop during a
     // suspend (closing the lid still sleeps).
     Timer {
@@ -76,8 +80,12 @@ PlasmoidItem {
         PlasmaCore.Action { text: "Keep awake for 4 hours"; icon.name: "chronometer"; onTriggered: root.keepFor(240) }
     ]
 
-    toolTipMainText: on ? "Keeping awake" : "Keep awake"
-    toolTipSubText: minutesLeft > 0 ? "Sleep and screen locking are blocked until " + Qt.formatTime(new Date(until), Locale.ShortFormat) + ". Click to allow them now."
+    // Plasma only draws a widget's own tooltip around its compact form, which
+    // this widget doesn't use, so the button shows these itself.
+    toolTipMainText: ""
+    toolTipSubText: ""
+    readonly property string tipTitle: on ? "Keeping awake" : "Keep awake"
+    readonly property string tipText: minutesLeft > 0 ? "Sleep and screen locking are blocked until " + Qt.formatTime(new Date(until), Locale.ShortFormat) + ". Click to allow them now."
         : on ? "Sleep and screen locking are blocked. Click to allow them."
         : appsBlocking ? "Blocked by " + apps.join(", ")
         : inhibition.isManuallyInhibitedError ? "Couldn't block sleep" : "Click to block sleep and screen locking, right-click to set a time"
@@ -100,7 +108,9 @@ PlasmoidItem {
                 size: root.slot
                 icon: "coffee"
                 checked: root.on
-                iconColor: root.on ? M3.textOnPrimary : M3.textOnSurface
+                iconColor: root.on ? M3.textOnPrimary : root.appsBlocking ? M3.primary : M3.textOnSurface
+                tooltip: root.tipTitle
+                subText: root.tipText
                 // The time left, where a horizontal panel has room for it.
                 label: root.minutesLeft > 0 && !root.vertical ? root.duration(root.minutesLeft) : ""
                 onClicked: root.toggle()

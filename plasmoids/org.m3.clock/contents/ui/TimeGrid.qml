@@ -102,6 +102,7 @@ Item {
                             anchors { fill: parent; leftMargin: grid.compact ? 4 : 8; rightMargin: 3 }
                             verticalAlignment: Text.AlignVCenter
                             text: (chip.task ? "✓ " : "") + chip.modelData.title
+                            textFormat: Text.PlainText
                             color: chip.task ? M3.textOnSurface : grid.store.contentOn(chip.tint)
                             font.pointSize: grid.pt * (grid.compact ? 0.75 : 0.85)
                             font.weight: Font.Medium

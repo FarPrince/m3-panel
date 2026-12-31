@@ -127,8 +127,6 @@ PlasmoidItem {
     function kidIndex(row, k) { return k < 0 ? tasks.makeModelIndex(row) : tasks.makeModelIndex(row, k); }
 
     function sync() {
-        // Hold the order still while a pinned app is being dragged.
-        if (dragRow >= 0) { rev++; return; }
         const A = TaskManager.AbstractTasksModel;
         const pins = tasks.launcherList;
         const rows = [];
@@ -177,6 +175,21 @@ PlasmoidItem {
         for (const key of freshKeys)
             if (fresh[key] !== undefined) wanted.push({ key, row: fresh[key].r, pinned: false, kids: fresh[key].kids });
 
+        // While an app is being dragged the order holds still, but the entries
+        // still follow their apps to new rows. One whose app has gone keeps its
+        // place, empty, until the release.
+        if (dragRow >= 0) {
+            const now = {};
+            for (const w of wanted) now[w.key] = w;
+            for (let i = 0; i < order.count; i++) {
+                const e = order.get(i), w = now[e.key], row = w ? w.row : -1, kids = w ? w.kids : "";
+                if (e.row !== row) order.setProperty(i, "row", row);
+                if (e.kids !== kids) order.setProperty(i, "kids", kids);
+            }
+            rev++;
+            return;
+        }
+
         const keep = {};
         for (const w of wanted) keep[w.key] = true;
         for (let i = order.count - 1; i >= 0; i--)
@@ -211,15 +224,22 @@ PlasmoidItem {
     property bool dragFromPin: false    // it was pinned when the drag began
     property bool dragOff: false        // a pinned app held off the dock: unpinned on release
     property bool dragPin: false        // another app held among the pinned: pinned on release
+    property string dragUrl             // the dragged app's launcher, read at the start: it may close meanwhile
 
-    function startDrag(i) {
-        dragRow = i;
-        dragFromPin = order.get(i).pinned;
+    function startDrag(key) {
+        // Through entryFor, as a click is: a pending rebuild could leave the
+        // row pointing at another app.
+        const e = entryFor(key), at = peek(key);
+        if (!e || !at) return;
+        dragRow = at.index;
+        dragFromPin = order.get(dragRow).pinned;
+        dragUrl = String(tasks.data(tasks.makeModelIndex(e.row), TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon) || "");
         dragOff = false;
         dragPin = false;
     }
     // `along` and `across` place the pointer in the row of icons.
     function dragMove(along, across) {
+        if (dragRow < 0) return;
         const to = (i, lo, hi) => {
             const t = Math.max(lo, Math.min(hi, i));
             if (t !== dragRow) { order.move(dragRow, t, 1); dragRow = t; }
@@ -260,14 +280,13 @@ PlasmoidItem {
         queueSync();
     }
     // Writes the pinned part of the dock order back as the launcher list.
-    // Pinned keys hold the exact launcher entries; an app just dragged in
-    // among them gives its own launcher.
+    // Pinned keys hold the exact launcher entries; the app just dragged in
+    // among them, the only other one there, gives its own launcher.
     function savePinnedOrder() {
         const list = [];
         for (let i = 0; i < pinnedCount; i++) {
             const e = order.get(i);
-            const url = e.key.startsWith("pin:") ? e.key.slice(4)
-                : String(tasks.data(tasks.makeModelIndex(e.row), TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon) || "");
+            const url = e.key.startsWith("pin:") ? e.key.slice(4) : i === dragRow ? dragUrl : "";
             if (url && list.indexOf(url) < 0) list.push(url);
         }
         for (const url of tasks.launcherList) if (list.indexOf(url) < 0) list.push(url);
@@ -353,8 +372,9 @@ PlasmoidItem {
         reply.finished.connect(() => { if (reply.isError) root.cycle(row, kids, 1); });
     }
 
-    // Meta+1..9 and Meta+0 open the matching dock entry. KDE's task manager
-    // registers these as plasmashell's "activate task manager entry N"; that
+    // Meta+1..9 open the matching dock entry, and a tenth action has no keys
+    // until the user gives it some (Meta+0 is KWin's zoom reset). KDE's task
+    // manager registers these as plasmashell's "activate task manager entry N"; that
     // code is compiled into its own plugin, so instead the dock marks the same
     // entries as live in kglobalaccel (keeping whatever keys they have) and
     // listens for their presses. With KDE's task manager on a panel too, both
@@ -371,6 +391,37 @@ PlasmoidItem {
                 signature: "(asaiu)"
             });
         }
+    }
+    // The keys each entry really has, for its tooltip: they can be changed or
+    // cleared in System Settings, so they are asked for whenever one opens.
+    property var entryKeys: ({})
+    function readEntryKeys(n) {
+        if (n < 1 || n > entryShortcuts) return;
+        const reply = DBus.SessionBus.asyncCall({
+            service: "org.kde.kglobalaccel", path: "/kglobalaccel", iface: "org.kde.KGlobalAccel",
+            member: "shortcutKeys", arguments: [["plasmashell", "activate task manager entry " + n, "", ""]], signature: "(as)"
+        });
+        reply.finished.connect(() => {
+            const text = reply.isError ? "" : keyText(reply.value);
+            if ((entryKeys[n] || "") !== text) entryKeys = Object.assign({}, entryKeys, { [n]: text });
+        });
+    }
+    // The first key of a shortcutKeys answer (lists of Qt key codes, however
+    // deeply wrapped) as text, or "" for none or one with no plain name.
+    function keyText(value) {
+        let code = 0;
+        const walk = (v, depth) => {
+            if (code || depth > 5 || v === null || v === undefined) return;
+            if (typeof v === "number") { code = v; return; }
+            if (typeof v === "object") for (const k of Object.keys(v)) walk(v[k], depth + 1);
+        };
+        walk(value, 0);
+        const key = code & 0x01ffffff;
+        const name = key > 0x20 && key < 0x7f ? String.fromCharCode(key)
+            : key >= 0x01000030 && key <= 0x01000052 ? "F" + (key - 0x0100002f) : "";
+        if (!name) return "";
+        return (code & 0x10000000 ? "Meta+" : "") + (code & 0x04000000 ? "Ctrl+" : "")
+            + (code & 0x08000000 ? "Alt+" : "") + (code & 0x02000000 ? "Shift+" : "") + name;
     }
     DBus.SignalWatcher {
         busType: DBus.BusType.Session
@@ -541,58 +592,59 @@ PlasmoidItem {
         }
         PlasmaExtras.MenuItem {
             id: forceItem
-            visible: menu.windows > 0
+            visible: false                // set on open, never for Plasma's own windows
             text: "Force Close"
             icon: "process-stop"
             onClicked: { const e = root.entryFor(menu.key); if (e) root.forceClose(e.row); }
         }
     }
 
-    // "More": KDE's window actions. They act on the app's window here, or
-    // on all of its windows when it has several.
+    // "More": KDE's window actions. They act on all of the app's windows
+    // shown here, never on ones the dock leaves out (on another desktop, say).
+    // Moving and resizing follow the pointer, so those need a single window.
     PlasmaExtras.Menu {
         id: moreMenu
         visualParent: moreItem.action
         PlasmaExtras.MenuItem {
             id: moveItem
             text: "Move"; icon: "transform-move"
-            onClicked: root.withWindows(i => tasks.requestMove(i))
+            onClicked: root.eachWindow(i => tasks.requestMove(i))
         }
         PlasmaExtras.MenuItem {
             id: resizeItem
             text: "Resize"; icon: "transform-scale"
-            onClicked: root.withWindows(i => tasks.requestResize(i))
+            onClicked: root.eachWindow(i => tasks.requestResize(i))
         }
         PlasmaExtras.MenuItem {
             id: minItem
             checkable: true
             text: "Minimize"; icon: "window-minimize"
-            onClicked: root.withWindows(i => tasks.requestToggleMinimized(i))
+            onClicked: root.toggleWindows(TaskManager.AbstractTasksModel.IsMinimized, i => tasks.requestToggleMinimized(i))
         }
         PlasmaExtras.MenuItem {
             id: maxItem
             checkable: true
             text: "Maximize"; icon: "window-maximize"
-            onClicked: root.withWindows(i => tasks.requestToggleMaximized(i))
+            onClicked: root.toggleWindows(TaskManager.AbstractTasksModel.IsMaximized, i => tasks.requestToggleMaximized(i))
         }
         PlasmaExtras.MenuItem {
             id: fullItem
             checkable: true
             text: "Fullscreen"; icon: "view-fullscreen"
-            onClicked: root.withWindows(i => tasks.requestToggleFullScreen(i))
+            onClicked: root.toggleWindows(TaskManager.AbstractTasksModel.IsFullScreen, i => tasks.requestToggleFullScreen(i))
         }
         PlasmaExtras.MenuItem { separator: true }
         PlasmaExtras.MenuItem {
             id: aboveItem
             checkable: true
             text: "Keep Above Others"; icon: "window-keep-above"
-            onClicked: root.withWindows(i => tasks.requestToggleKeepAbove(i))
+            onClicked: root.toggleWindows(TaskManager.AbstractTasksModel.IsKeepAbove, i => tasks.requestToggleKeepAbove(i))
         }
         PlasmaExtras.MenuItem {
             id: belowItem
             checkable: true
             text: "Keep Below Others"; icon: "window-keep-below"
-            onClicked: root.withWindows(i => tasks.requestToggleKeepBelow(i))
+            onClicked: root.toggleWindows(TaskManager.AbstractTasksModel.IsKeepBelow, i => tasks.requestToggleKeepBelow(i))
         }
     }
 
@@ -605,14 +657,47 @@ PlasmoidItem {
 
     Component { id: menuItem; PlasmaExtras.MenuItem {} }
 
-    // The model index the window actions act on: the one window shown here,
-    // or the app's group row when it has several.
-    function windowTarget() {
+    // The model indexes of the windows the menu acts on: the ones shown here.
+    // Not the app's group row, which passes an action on to every window,
+    // those on other desktops too.
+    function menuWindows() {
         const e = entryFor(menu.key);
-        if (!e || e.kids.length === 0) return null;
-        return e.kids.length === 1 ? kidIndex(e.row, e.kids[0]) : tasks.makeModelIndex(e.row);
+        return e ? e.kids.map(k => kidIndex(e.row, k)) : [];
     }
-    function withWindows(f) { const i = windowTarget(); if (i) f(i); }
+    function eachWindow(f) { for (const i of menuWindows()) f(i); }
+    // Switches a state on for all of them, or off when they all have it, as
+    // KDE does for a group; flipping each would swap a mixed set around.
+    function toggleWindows(role, f) {
+        const list = menuWindows(), has = i => tasks.data(i, role) === true;
+        const goal = !list.every(has);
+        for (const i of list.filter(i => has(i) !== goal)) f(i);
+    }
+
+    // "New Desktop": the first window asks for the new desktop, and the rest
+    // follow once it is there; asking for each window made a desktop for each.
+    property var newDesktopFor: null    // { key, before } while waiting for it
+    Timer { id: newDesktopTimer; interval: 2000; onTriggered: root.newDesktopFor = null }
+    function moveToNewDesktop() {
+        const list = menuWindows();
+        if (list.length === 0) return;
+        if (list.length > 1) {
+            newDesktopFor = { key: menu.key, before: Array.from(desktops.desktopIds || []).map(String) };
+            newDesktopTimer.restart();
+        }
+        tasks.requestNewVirtualDesktop(list[0]);
+    }
+    Connections {
+        target: desktops
+        function onDesktopIdsChanged() {
+            const wait = root.newDesktopFor;
+            if (!wait) return;
+            const id = Array.from(desktops.desktopIds || []).find(d => wait.before.indexOf(String(d)) < 0);
+            if (id === undefined) return;
+            root.newDesktopFor = null;
+            const e = root.entryFor(wait.key);
+            if (e) for (const k of e.kids) tasks.requestVirtualDesktops(root.kidIndex(e.row, k), [id]);
+        }
+    }
     function panelConfigure() {
         return Plasmoid.containment ? Plasmoid.containment.internalAction("configure") : null;
     }
@@ -637,10 +722,10 @@ PlasmoidItem {
     // list with the window's desktops ticked.
     function fillWindowMenus() {
         const A = TaskManager.AbstractTasksModel;
-        const i = windowTarget();
-        const has = r => !!i && tasks.data(i, r) === true;
-        moveItem.enabled = has(A.IsMovable);
-        resizeItem.enabled = has(A.IsResizable);
+        const list = menuWindows();
+        const has = r => list.length > 0 && list.every(i => tasks.data(i, r) === true);
+        moveItem.enabled = list.length === 1 && has(A.IsMovable);
+        resizeItem.enabled = list.length === 1 && has(A.IsResizable);
         menu.desktopsChangeable = has(A.IsVirtualDesktopsChangeable);
         minItem.checked = has(A.IsMinimized);   minItem.enabled = has(A.IsMinimizable);
         maxItem.checked = has(A.IsMaximized);   maxItem.enabled = has(A.IsMaximizable);
@@ -648,11 +733,14 @@ PlasmoidItem {
         aboveItem.checked = has(A.IsKeepAbove);
         belowItem.checked = has(A.IsKeepBelow);
         panelItem.visible = panelConfigure() !== null;
-        if (!i || !menu.desktopsChangeable) return;
+        forceItem.visible = list.some(i => !ownWindow(i));
+        if (list.length === 0 || !menu.desktopsChangeable) return;
         const onAll = has(A.IsOnAllVirtualDesktops);
-        const on = Array.from(tasks.data(i, A.VirtualDesktops) || []);
+        // The desktops all of these windows are on.
+        const each = list.map(i => Array.from(tasks.data(i, A.VirtualDesktops) || []));
+        const on = each[0].filter(d => each.every(l => l.indexOf(d) >= 0));
         const ids = Array.from(desktops.desktopIds || []), names = Array.from(desktops.desktopNames || []);
-        const move = list => root.withWindows(w => tasks.requestVirtualDesktops(w, list));
+        const move = to => root.eachWindow(w => tasks.requestVirtualDesktops(w, to));
         if (!onAll && on.indexOf(desktops.currentDesktop) < 0)
             addExtra({ text: "Move to Current Desktop" }, () => move([desktops.currentDesktop]), desktopMenu);
         addExtra({ text: "All Desktops", checkable: true, checked: onAll },
@@ -664,7 +752,7 @@ PlasmoidItem {
                      () => move([id]), desktopMenu);
         }
         addExtra({ separator: true }, null, desktopMenu);
-        addExtra({ text: "New Desktop", icon: "list-add" }, () => root.withWindows(w => tasks.requestNewVirtualDesktop(w)), desktopMenu);
+        addExtra({ text: "New Desktop", icon: "list-add" }, () => root.moveToNewDesktop(), desktopMenu);
     }
 
     // Fills in the app-specific part and opens the menu; called once the
@@ -879,16 +967,23 @@ PlasmoidItem {
     // Kills the app's processes outright (SIGKILL), for when it no longer
     // answers a normal close. It goes by the PIDs of the app's own windows
     // rather than by name, so other programs that share the name are safe.
+    // Plasma's own windows (a widget's settings, say) are left out, as their
+    // process is the whole desktop: by app id here, and in the command by the
+    // process that runs it, which is the shell this dock lives in.
+    function ownWindow(idx) {
+        return /^(org\.kde\.)?plasmashell(\.desktop)?$/.test(String(tasks.data(idx, TaskManager.AbstractTasksModel.AppId) || ""));
+    }
     function forceClose(row) {
         const pids = [];
         const add = idx => {
+            if (ownWindow(idx)) return;
             const pid = Number(tasks.data(idx, TaskManager.AbstractTasksModel.AppPid));
             if (pid > 1 && pids.indexOf(pid) < 0) pids.push(pid);
         };
         const n = tasks.rowCount(tasks.makeModelIndex(row));
         if (n > 0) for (let i = 0; i < n; i++) add(tasks.makeModelIndex(row, i));
         else add(tasks.makeModelIndex(row));
-        if (pids.length) killer.connectSource("kill -9 " + pids.join(" ") + " #" + Date.now());
+        if (pids.length) killer.connectSource("for p in " + pids.join(" ") + "; do [ \"$p\" = \"$PPID\" ] || kill -9 \"$p\"; done #" + Date.now());
     }
     P5Support.DataSource {
         id: killer
@@ -962,6 +1057,7 @@ PlasmoidItem {
                     Layout.leftMargin: previews.space
                     // The tile's own tooltip text, so the two always agree.
                     text: previews.area ? previews.area.mainText : ""
+                    textFormat: Text.PlainText
                     color: M3.textOnSurface
                     font.weight: Font.Medium
                     elide: Text.ElideRight
@@ -1042,6 +1138,7 @@ PlasmoidItem {
                             anchors.right: closeButton.left
                             anchors.verticalCenter: parent.verticalCenter
                             text: card.title
+                            textFormat: Text.PlainText
                             color: card.focused ? M3.textOnSurface : M3.textOnSurfaceVariant
                             elide: Text.ElideRight
                         }
@@ -1371,7 +1468,7 @@ PlasmoidItem {
                         onPositionChanged: m => {
                             if (!pressed || !(m.buttons & Qt.LeftButton)) return;
                             if (!dragging && Math.hypot(m.x - pressAt.x, m.y - pressAt.y) < 8) return;
-                            if (!dragging) { dragging = true; root.startDrag(task.index); }
+                            if (!dragging) { dragging = true; root.startDrag(task.key); }
                             const p = mapToItem(list.contentItem, m.x, m.y);
                             root.dragMove(root.vertical ? p.y : p.x, root.vertical ? p.x : p.y);
                         }
@@ -1443,9 +1540,13 @@ PlasmoidItem {
                         readonly property string state: task.launcher ? (task.pinned ? "Pinned" : "")
                                : task.windows > 1 ? task.windows + " windows"
                                : (task.display !== mainText ? task.display : "")
-                        readonly property string keys: task.index < root.entryShortcuts ? "Meta+" + ((task.index + 1) % 10) : ""
+                        readonly property string keys: root.entryKeys[task.index + 1] || ""
                         subText: [state, keys].filter(s => s).join(" · ")
-                        onAboutToShow: if (rich) previews.showFor(task.key, toolTip)
+                        textFormat: Text.PlainText    // a window's title can be a web page's
+                        onAboutToShow: {
+                            root.readEntryKeys(task.index + 1);
+                            if (rich) previews.showFor(task.key, toolTip);
+                        }
                         onToolTipVisibleChanged: shown => { if (!shown && previews.area === toolTip) previews.close(); }
                     }
                 }

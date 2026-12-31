@@ -8,7 +8,19 @@ import org.kde.kcmutils as KCM
 KCM.SimpleKCM {
     id: page
     property var cfg_icons: []
-    property bool cfg_phoneAsked: true
+    // Until the list has been changed here, the widget adds the phone icon to
+    // lists saved before it existed (see `order` in main.qml), so the page shows
+    // it as on too, and the first change settles the matter.
+    property bool cfg_phoneAsked: false
+    readonly property var shownIcons: {
+        const list = Array.from(page.cfg_icons || []);
+        if (!page.cfg_phoneAsked && list.indexOf("phone") < 0) {
+            const at = list.indexOf("bluetooth");
+            list.splice(at < 0 ? list.length : at, 0, "phone");
+        }
+        return list;
+    }
+    function save(list) { page.cfg_phoneAsked = true; page.cfg_icons = list; }
     property alias cfg_bluetoothDevices: bluetoothDevices.checked
     property alias cfg_batteryPercent: batteryPercent.checked
     property alias cfg_volumePercent: volumePercent.checked
@@ -27,20 +39,20 @@ KCM.SimpleKCM {
     ]
     // Shown icons in their order, then the hidden ones.
     readonly property var rows: {
-        const on = page.cfg_icons.map(id => all.find(a => a.id === id)).filter(a => a);
-        return on.concat(all.filter(a => page.cfg_icons.indexOf(a.id) < 0));
+        const on = page.shownIcons.map(id => all.find(a => a.id === id)).filter(a => a);
+        return on.concat(all.filter(a => page.shownIcons.indexOf(a.id) < 0));
     }
     function toggle(id, on) {
-        const list = page.cfg_icons.filter(x => x !== id);
+        const list = page.shownIcons.filter(x => x !== id);
         if (on) list.push(id);
-        page.cfg_icons = list;
+        save(list);
     }
     function shift(id, delta) {
-        const list = page.cfg_icons.slice();
+        const list = page.shownIcons.slice();
         const i = list.indexOf(id), j = i + delta;
         if (i < 0 || j < 0 || j >= list.length) return;
         list.splice(i, 1); list.splice(j, 0, id);
-        page.cfg_icons = list;
+        save(list);
     }
 
     Kirigami.FormLayout {
@@ -50,7 +62,7 @@ KCM.SimpleKCM {
                 model: page.rows
                 RowLayout {
                     required property var modelData
-                    readonly property bool on: page.cfg_icons.indexOf(modelData.id) >= 0
+                    readonly property bool on: page.shownIcons.indexOf(modelData.id) >= 0
                     QQC2.CheckBox {
                         checked: parent.on
                         icon.name: parent.modelData.icon

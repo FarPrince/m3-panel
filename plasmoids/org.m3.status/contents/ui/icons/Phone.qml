@@ -11,9 +11,19 @@ Row {
     property real size: 28
     readonly property bool shown: devices.count > 0
     spacing: 0
-    // Lets the Bluetooth icon skip the same phone.
-    onShownChanged: if (host) host.phoneViaKdeConnect = shown
-    onHostChanged: if (host) host.phoneViaKdeConnect = shown
+    // Lets the Bluetooth icon skip the same phone. Tablets are left out, as
+    // Bluetooth has no icon of its own for them.
+    function shareNames() {
+        if (!host) return;
+        const names = [];
+        for (let i = 0; i < repeater.count; i++) {
+            const d = repeater.itemAt(i);
+            if (d && !d.tablet) names.push(String(d.model.name || ""));
+        }
+        host.kdeConnectPhones = names;
+    }
+    onHostChanged: shareNames()
+    Component.onDestruction: if (host) host.kdeConnectPhones = []
 
     function openFor(id, name) { host.togglePhone(id, name); }
 
@@ -23,10 +33,16 @@ Row {
     }
 
     Repeater {
+        id: repeater
         model: devices
+        onItemAdded: Qt.callLater(phones.shareNames)
+        onItemRemoved: Qt.callLater(phones.shareNames)
         Row {
             id: device
             required property var model
+            readonly property string name: String(model.name || "")
+            onNameChanged: Qt.callLater(phones.shareNames)
+            onTabletChanged: Qt.callLater(phones.shareNames)
             readonly property var battery: KDEConnect.DeviceBatteryDbusInterfaceFactory.create(model.deviceId)
             readonly property bool hasBattery: !!battery && battery.hasBattery
             readonly property int percent: hasBattery ? battery.charge : -1
