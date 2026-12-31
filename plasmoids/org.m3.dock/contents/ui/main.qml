@@ -540,6 +540,7 @@ PlasmoidItem {
         property string url
         property string appUrl            // url, with a preferred:// pin resolved to the app's own entry
         property bool launcher: false
+        property bool canNewInstance: false   // the app's windows can open another one
         property int windows: 0
         property bool desktopsChangeable: false
         readonly property bool pinned: root.isPinned(url)
@@ -547,7 +548,10 @@ PlasmoidItem {
 
         PlasmaExtras.MenuItem {
             id: newItem
-            visible: !menu.launcher
+            // A pinned app that isn't open gets it too (KDE's menu leaves it
+            // out there, as the click does the same): the entry then reads
+            // as the way to start it. Otherwise the app has to allow it.
+            visible: menu.launcher ? menu.url !== "" : menu.canNewInstance
             text: "Open New Window"
             icon: "window-new"
             onClicked: { const e = root.entryFor(menu.key); if (e) tasks.requestNewInstance(tasks.makeModelIndex(e.row)); }
@@ -962,6 +966,7 @@ PlasmoidItem {
         const appId = String(task.get(TaskManager.AbstractTasksModel.AppId) || "");
         menu.appUrl = task.url.startsWith("preferred:") && appId ? "applications:" + appId + ".desktop" : task.url;
         menu.launcher = task.launcher;
+        menu.canNewInstance = task.get(TaskManager.AbstractTasksModel.CanLaunchNewInstance) === true;
         menu.windows = task.windows;
         menu.visualParent = task;
         // KActivities names an app by its desktop file, without ".desktop".

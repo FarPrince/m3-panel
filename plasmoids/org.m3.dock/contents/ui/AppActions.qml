@@ -22,9 +22,13 @@ Item {
         }
     }
 
-    // Kicker takes a storage id, "applications:" URL or desktop-file path;
-    // a file URL is turned into its path.
+    // Kicker takes a storage id or a desktop-file path. An "applications:" URL
+    // is turned into its storage id and a file URL into its path: Plasma 6.7's
+    // model reads the "applications:" form as a plain file, so it only offered
+    // "Properties" and the app's own actions never showed. (Plasma 6.8's reads
+    // it as an app; the storage id works in both.)
     function idFor(url) {
+        if (url.startsWith("applications:")) return url.slice(13);
         return url.startsWith("file://") ? decodeURIComponent(url.slice(7)) : url;
     }
 
