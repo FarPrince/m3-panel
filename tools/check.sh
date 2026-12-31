@@ -143,12 +143,13 @@ open(path, "w").write(src)
 PY
         fi
     fi
-    run=$XDG_RUNTIME_DIR
+    run=${XDG_RUNTIME_DIR:-}
     if [ -z "${LIVEBUS:-}" ]; then run=$T/run; mkdir -p "$run"; chmod 700 "$run"; fi
     out=$(cd "$T" && XDG_RUNTIME_DIR=$run XDG_DATA_HOME=$T/data XDG_DATA_DIRS=$T/data:/usr/share XDG_CONFIG_HOME=$T/config \
         QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=kde QT_FORCE_STDERR_LOGGING=1 \
         QT_LOGGING_RULES="*.debug=false;kf.plasma.quick=true;qml=true;js=true" \
         env "${extraenv[@]}" timeout ${WAIT:-8} "${runner[@]}" "${launch[@]}" 2>&1)
+    code=$?
     errs=$(echo "$out" | grep -E '\.qml:[0-9]+|error when loading|TypeError|ReferenceError|is not a type|not installed|Cannot assign|Component is not ready' \
         | grep -v 'Component is not ready' \
         | grep -v 'workspace/calendar/DayDelegate.qml:238:13: Unable to assign \[undefined\] to QString' \
@@ -157,7 +158,13 @@ PY
     # year and decade views; Plasma's Digital Clock prints it too. The
     # AppletPopup one comes from the screenshot hook opening a popup with no
     # panel to sit on, so it is only ignored while taking screenshots.)
-    if [ -n "$errs" ]; then echo "$errs"; status=1; else echo "   ok (no QML errors)"; fi
+    # A widget that works runs until the timeout stops it (124), or until it has
+    # taken its pictures (0). Anything else is a crash or a missing program,
+    # which leaves no QML error to find.
+    if [ -n "$errs" ]; then echo "$errs"; status=1
+    elif [ "$code" -ne 124 ] && ! { [ "$code" -eq 0 ] && [ -n "${SHOTS:-}" ]; }; then
+        echo "   FAILED: it stopped by itself (exit status $code)"; echo "$out" | tail -n 5; status=1
+    else echo "   ok (no QML errors)"; fi
     # The private Akonadi can still be closing its database; give it a moment.
     rm -rf "$T" 2>/dev/null || { sleep 2; rm -rf "$T"; }
     # Put the transparent grabs on a dark panel-like background to look at.
