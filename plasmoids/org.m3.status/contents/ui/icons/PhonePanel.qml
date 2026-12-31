@@ -1,6 +1,7 @@
 // The phone's popup, after the m3-widgets phone widget: its name and battery,
 // Ring / Browse / Share file, and its notifications (swipe one sideways to
-// dismiss it on the phone too). Files dropped on it go to the phone.
+// dismiss it on the phone too, or reply to a message). Files dropped on it go
+// to the phone.
 // It is the status widget's own Plasma popup (main.qml's fullRepresentation),
 // so it sizes, pads and resizes like the other widgets' popups. Everything
 // goes through KDE Connect's QML API, as its tray widget does.
@@ -76,6 +77,8 @@ Item {
         delegate: QtObject {
             required property var model
             readonly property bool empty: !model.title && !model.notitext
+            readonly property bool repliable: model.repliable === true
+            onRepliableChanged: refilter.restart()
             readonly property string key: model.appName + "\u0001" + model.title + "\u0001" + model.notitext
             onKeyChanged: refilter.restart()
         }
@@ -87,7 +90,13 @@ Item {
         for (let r = 0; r < scan.count; r++) {
             const o = scan.objectAt(r);
             if (!o || o.empty) continue;
-            if (!(o.key in first)) { first[o.key] = r; keep[r] = true; }
+            const before = first[o.key];
+            // Of two copies, the one that can be answered wins.
+            if (before === undefined || (o.repliable && !scan.objectAt(before).repliable)) {
+                if (before !== undefined) delete keep[before];
+                first[o.key] = r;
+                keep[r] = true;
+            }
         }
         keepRows = keep;
         shown.invalidateFilter();
@@ -98,6 +107,18 @@ Item {
         filterRowCallback: (row, parent) => panel.keepRows[row] === true
     }
     Timer { id: refilter; interval: 0; onTriggered: panel.rebuildFirstRows() }
+
+    // ---- replying -----------------------------------------------------------------
+    //
+    // The open reply and its draft live here, by notification id, not in the
+    // list's rows: KDE Connect rebuilds its list when notifications change, and a
+    // message coming in must not wipe what is being typed, nor move it to another
+    // conversation.
+    property string replyTo: ""
+    property string draft: ""
+    function openReply(id) { if (replyTo !== id) draft = ""; replyTo = id; }
+    function closeReply() { replyTo = ""; draft = ""; }
+    onDeviceIdChanged: closeReply()
     Connections {
         target: notes
         function onRowsInserted() { refilter.restart(); }
@@ -227,6 +248,14 @@ Item {
                 required property int index
                 width: ListView.view.width
                 height: noteText.implicitHeight + Kirigami.Units.largeSpacing * 2
+                readonly property string noteId: note.model.notificationId || ""
+                readonly property bool replying: noteId !== "" && noteId === panel.replyTo && note.model.repliable === true
+                function send() {
+                    const text = panel.draft.trim();
+                    if (!text) return;
+                    note.model.dbusInterface.sendReply(text);
+                    panel.closeReply();
+                }
 
                 // Swipe sideways to dismiss; it follows the pointer and fades.
                 Rectangle {
@@ -244,7 +273,7 @@ Item {
 
                     DragHandler {
                         id: swipe
-                        enabled: !!note.model.dismissable
+                        enabled: !!note.model.dismissable && !note.replying
                         yAxis.enabled: false
                         onActiveChanged: if (!active) {
                             if (Math.abs(slide.x) > slide.width * 0.3) { fling.to = slide.x > 0 ? slide.width : -slide.width; fling.start(); }
@@ -273,7 +302,7 @@ Item {
                             left: appIcon.visible ? appIcon.right : parent.left
                             leftMargin: Kirigami.Units.largeSpacing
                             right: parent.right
-                            rightMargin: Kirigami.Units.largeSpacing
+                            rightMargin: Kirigami.Units.largeSpacing + (replyButton.visible ? replyButton.width : 0)
                             verticalCenter: parent.verticalCenter
                         }
                         spacing: 1
@@ -290,6 +319,68 @@ Item {
                             maximumLineCount: 4
                             elide: Text.ElideRight
                         }
+                        // The reply: type it and press Enter (or the arrow); Escape drops it.
+                        Loader {
+                            Layout.fillWidth: true
+                            Layout.topMargin: active ? Kirigami.Units.smallSpacing : 0
+                            active: note.replying
+                            visible: active
+                            sourceComponent: RowLayout {
+                                spacing: Kirigami.Units.smallSpacing
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Kirigami.Units.gridUnit * 1.8
+                                    radius: height / 2
+                                    color: "transparent"
+                                    border.width: 1
+                                    border.color: M3.primary
+                                    TextInput {
+                                        id: field
+                                        anchors.fill: parent
+                                        anchors.leftMargin: Kirigami.Units.largeSpacing
+                                        anchors.rightMargin: Kirigami.Units.largeSpacing
+                                        verticalAlignment: TextInput.AlignVCenter
+                                        color: M3.textOnSurface
+                                        selectionColor: M3.primary
+                                        selectedTextColor: M3.textOnPrimary
+                                        selectByMouse: true
+                                        font.family: Kirigami.Theme.defaultFont.family
+                                        font.pointSize: panel.pt * 0.95
+                                        clip: true
+                                        text: panel.draft
+                                        onTextEdited: panel.draft = text
+                                        onAccepted: note.send()
+                                        Keys.onEscapePressed: panel.closeReply()
+                                        Component.onCompleted: { cursorPosition = text.length; forceActiveFocus(); }
+                                        Text {
+                                            anchors.fill: parent
+                                            verticalAlignment: Text.AlignVCenter
+                                            visible: !field.text && !field.preeditText
+                                            text: "Reply"
+                                            color: M3.textOnSurfaceVariant
+                                            font: field.font
+                                        }
+                                    }
+                                }
+                                PopupButton {
+                                    tone: "filled"
+                                    icon: "send"
+                                    size: Kirigami.Units.gridUnit * 1.8
+                                    tooltip: "Send"
+                                    enabled: panel.draft.trim() !== ""
+                                    onClicked: note.send()
+                                }
+                            }
+                        }
+                    }
+                    PopupButton {
+                        id: replyButton
+                        anchors { right: parent.right; top: parent.top; margins: Kirigami.Units.smallSpacing }
+                        visible: note.model.repliable === true && note.noteId !== ""
+                        icon: note.replying ? "close" : "reply"
+                        size: Kirigami.Units.gridUnit * 1.8
+                        tooltip: note.replying ? "Cancel" : "Reply"
+                        onClicked: note.replying ? panel.closeReply() : panel.openReply(note.noteId)
                     }
                 }
             }

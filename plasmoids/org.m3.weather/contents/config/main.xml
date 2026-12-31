@@ -11,6 +11,8 @@
     <!-- "metric" (°C, km/h) or "imperial" (°F, mph). -->
     <entry name="units" type="String"><default>metric</default></entry>
     <entry name="showHourly" type="Bool"><default>true</default></entry>
+    <!-- Say in the pill when rain (or snow and so on) starts within three hours. -->
+    <entry name="showRain" type="Bool"><default>true</default></entry>
     <entry name="showCondition" type="Bool"><default>false</default></entry>
   </group>
 </kcfg>

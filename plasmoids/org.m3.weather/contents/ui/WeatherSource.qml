@@ -13,8 +13,8 @@ QtObject {
     property bool enabled: true
 
     property var current: null     // { temp, feels, humidity, wind, code, isDay }
-    property var hourly: []        // next 24 h: [{ hour, temp, pop, precip, kind, wind, windDir, code, isDay }]
-    property var daily: []         // 7 days: [{ date, code, max, min, pop }]
+    property var hourly: []        // next 24 h: [{ at, hour, temp, pop, precip, kind, wind, windDir, code, isDay }]
+    property var daily: []         // 7 days: [{ date, code, max, min, pop, sunrise, sunset, uv }]
     property string error: ""
     property bool loading: false
     property date updated
@@ -59,6 +59,38 @@ QtObject {
     }
     function icon(code, isDay) { const c = codes[code]; return c ? (isDay === false ? c[2] : c[1]) : "help_outline"; }
 
+    // An hour of the place's own day, or one of its times, as a Date that
+    // formats to the same digits here whatever our own time zone.
+    function placeTime(list, i) {
+        const m = /T(\d\d):(\d\d)/.exec(list && list[i] || "");
+        return m ? new Date(2000, 0, 1, parseInt(m[1]), parseInt(m[2])) : null;
+    }
+
+    // ---- what's falling next ------------------------------------------------------
+    //
+    // { kind, falling, start, time, end }: `falling` while it has begun, `start`
+    // when it begins (ms since epoch), `time` and `end` the place's hours it begins
+    // and stops (`end` is null if it goes on past the forecast). Null when nothing
+    // is likely in the next twelve hours. Open-Meteo's amount and chance for an
+    // hour are for the hour that leads up to it, so rain listed at 15:00 falls
+    // from 14:00.
+    property real clock: Date.now()
+    property Timer clockTick: Timer {
+        interval: 60000; repeat: true
+        running: source.enabled && source.hourly.length > 0
+        onTriggered: source.clock = Date.now()
+    }
+    readonly property var nextRain: {
+        const hour = 3600000, enough = imperial ? 0.004 : 0.1;
+        const wet = h => h.precip >= enough && h.pop >= 40;
+        const from = h => new Date(2000, 0, 1, (h.hour + 23) % 24);
+        const ahead = hourly.filter(h => h.at > clock && h.at - hour < clock + 12 * hour);
+        const first = ahead.findIndex(wet);
+        if (first < 0) return null;
+        const h = ahead[first], stop = hourly.find(x => x.at > h.at && !wet(x));
+        return { kind: h.kind, falling: h.at - hour <= clock, start: h.at - hour, time: from(h), end: stop ? from(stop) : null };
+    }
+
     function parse(d) {
         const c = d.current;
         current = {
@@ -73,7 +105,7 @@ QtObject {
         // stretch the chart's scale down to 0°.
         const h = [];
         for (let i = start; i < Math.min(start + 24, d.hourly.time.length); i++)
-            h.push({ hour: parseInt(d.hourly.time[i].slice(11, 13)),
+            h.push({ at: Date.parse(d.hourly.time[i] + ":00Z") - (d.utc_offset_seconds || 0) * 1000, hour: parseInt(d.hourly.time[i].slice(11, 13)),
                      temp: d.hourly.temperature_2m[i] ?? (h.length ? h[h.length - 1].temp : c.temperature_2m),
                      pop: d.hourly.precipitation_probability[i] || 0, precip: d.hourly.precipitation[i] || 0,
                      kind: precipKind(d.hourly.weather_code[i], (d.hourly.rain[i] || 0) + (d.hourly.showers[i] || 0), d.hourly.snowfall[i] || 0),
@@ -81,9 +113,13 @@ QtObject {
         hourly = h;
         daily = d.daily.time.map((t, i) => ({
             date: new Date(t + "T12:00:00"), code: d.daily.weather_code[i], max: d.daily.temperature_2m_max[i],
-            min: d.daily.temperature_2m_min[i], pop: d.daily.precipitation_probability_max[i] || 0
+            min: d.daily.temperature_2m_min[i], pop: d.daily.precipitation_probability_max[i] || 0,
+            // The place's own clock times ("2026-12-31T07:20"); none in polar day or night.
+            sunrise: placeTime(d.daily.sunrise, i), sunset: placeTime(d.daily.sunset, i),
+            uv: d.daily.uv_index_max && d.daily.uv_index_max[i] !== null ? d.daily.uv_index_max[i] : -1
         }));
         updated = new Date();
+        clock = Date.now();
         error = "";
     }
 
@@ -92,7 +128,7 @@ QtObject {
         const url = "https://api.open-meteo.com/v1/forecast?latitude=" + latitude + "&longitude=" + longitude
             + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,is_day"
             + "&hourly=temperature_2m,precipitation_probability,precipitation,rain,showers,snowfall,weather_code,wind_speed_10m,wind_direction_10m,is_day"
-            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+            + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max"
             + (imperial ? "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch" : "")
             + "&timezone=auto&forecast_days=7";
         const xhr = new XMLHttpRequest();

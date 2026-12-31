@@ -25,7 +25,7 @@ PlasmoidItem {
     readonly property real slot: M3.slot(thickness)
 
     // Ids from the settings -> icon files.
-    readonly property var files: ({ lock: "Lock", mic: "Mic", volume: "Volume", phone: "Phone", bluetooth: "Bluetooth", network: "Network", battery: "Battery" })
+    readonly property var files: ({ lock: "Lock", mic: "Mic", volume: "Volume", phone: "Phone", bluetooth: "Bluetooth", network: "Network", profile: "PowerProfile", battery: "Battery" })
     // Names of the phones the KDE Connect icon shows; Bluetooth skips those.
     property var kdeConnectPhones: []
     readonly property var order: {

@@ -124,24 +124,52 @@ PlasmoidItem {
             clock = Date.now();
             end = clock + (paused ? heldLeft : total);
             heldLeft = 0;
+            save();
         }
-        function pause() { if (running) { heldLeft = Math.max(1, end - Date.now()); end = 0; } }
+        function pause() { if (running) { heldLeft = Math.max(1, end - Date.now()); end = 0; save(); } }
         function add(minutes) {
             silence();
             const ms = minutes * 60000;
             total += ms;
             if (running) end += ms; else if (paused) heldLeft += ms;
             clock = Date.now();
+            save();
         }
-        function reset() { end = 0; heldLeft = 0; finished = false; total = root.cfg.timerSeconds * 1000; silence(); }
+        function reset() { end = 0; heldLeft = 0; finished = false; total = root.cfg.timerSeconds * 1000; silence(); save(); }
         function done() {
             end = 0; heldLeft = 0; finished = true;
+            save();
             const r = ring.get();
             if (r) { r.text = text(total) + " is up"; r.sendEvent(); }
             if (root.cfg.timerSound) { const a = alarm.get(); if (a) a.ring(); }
         }
         // Stops the alarm: starting again, resetting or adding time all count.
         function silence() { if (alarm.object) alarm.object.hush(); }
+
+        // The timer is kept in the settings while it runs or is paused, so it
+        // outlives a restart of Plasma. It goes straight to disk: Plasma saves
+        // settings a little later by itself, too late if it is killed.
+        function save() {
+            const state = running || paused ? JSON.stringify({ end: end, held: heldLeft, total: total }) : "";
+            if (root.cfg.timerState === state) return;
+            root.cfg.timerState = state;
+            root.cfg.writeConfig();
+        }
+        // Called once at start. A timer that ran out while Plasma was away
+        // rings if that was in the last ten minutes; an older one only shows
+        // "Done", so yesterday's timer doesn't sound an alarm at login.
+        function restore() {
+            let state = null;
+            try { state = JSON.parse(root.cfg.timerState || "null"); } catch (e) {}
+            if (!state || !(state.total > 0)) return;
+            total = state.total;
+            clock = Date.now();
+            if (state.held > 0) heldLeft = Math.min(state.held, total);
+            // Never longer than the timer itself, should the system clock have gone back.
+            else if (state.end > clock) end = Math.min(state.end, clock + total);
+            else if (clock - state.end < 600000) done();
+            else { finished = true; save(); }
+        }
     }
     // Four ticks a second keep the ring smooth; the pill's text only changes
     // once a second.
@@ -156,6 +184,23 @@ PlasmoidItem {
     }
     Lazy { id: ring; source: Qt.resolvedUrl("TimerRing.qml") }
     Lazy { id: alarm; source: Qt.resolvedUrl("TimerAlarm.qml") }
+
+    // ---- next event ---------------------------------------------------------------
+
+    // Only loaded when switched on: it reads the calendars from login on.
+    Loader {
+        id: nextEvent
+        active: root.cfg.showNextEvent && (root.cfg.calendarPlugins.length > 0 || root.demo)
+        source: "NextEvent.qml"
+        onLoaded: {
+            item.plugins = Qt.binding(() => root.cfg.calendarPlugins);
+            item.now = Qt.binding(() => root.now);
+            item.lead = Qt.binding(() => root.cfg.nextEventLead);
+            item.twelveHour = Qt.binding(() => root.twelveHour);
+            item.demo = Qt.binding(() => root.demo);
+        }
+    }
+    readonly property var upcoming: nextEvent.item ? nextEvent.item.event : null
 
     // ---- panel ----------------------------------------------------------------
 
@@ -207,6 +252,46 @@ PlasmoidItem {
                     visible: !root.vertical
                     text: countdown.finished ? "Done" : countdown.text(countdown.left)
                     color: countdown.finished ? M3.error : M3.textOnSurfaceVariant
+                    font.family: root.family
+                    font.pixelSize: Math.round(root.slot * 0.4)
+                    font.weight: Font.Medium
+                    font.features: { "tnum": 1 }
+                }
+            }
+
+            // The next event, shortly before it starts: a dot in its calendar's
+            // colour, its name and when. A vertical panel only has room for an icon.
+            MIcon {
+                visible: root.vertical && !!root.upcoming
+                name: "event"
+                size: root.slot * 0.6
+                color: M3.textOnSurface
+            }
+            Row {
+                visible: !root.vertical && !!root.upcoming
+                spacing: Math.round(root.slot * 0.16)
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.round(root.slot * 0.24)
+                    height: width
+                    radius: width / 2
+                    color: root.upcoming && root.upcoming.color ? root.upcoming.color : M3.primary
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, Kirigami.Units.gridUnit * 9)
+                    text: root.upcoming ? root.upcoming.title : ""
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: M3.textOnSurface
+                    font.family: root.family
+                    font.pixelSize: Math.round(root.slot * 0.4)
+                    font.weight: Font.Medium
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.upcoming ? root.upcoming.when : ""
+                    color: M3.textOnSurfaceVariant
                     font.family: root.family
                     font.pixelSize: Math.round(root.slot * 0.4)
                     font.weight: Font.Medium
@@ -524,5 +609,5 @@ PlasmoidItem {
         }
     }
 
-    Component.onCompleted: refresh()
+    Component.onCompleted: { refresh(); countdown.restore(); }
 }

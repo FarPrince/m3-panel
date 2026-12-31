@@ -25,6 +25,16 @@ PlasmoidItem {
     readonly property bool hasPlace: cfg.place !== ""
     readonly property var now: weather.current
     function deg(t) { return Math.round(t) + "°"; }
+    // "Rain from 14:00 to 16:00", "Snow until 9:00".
+    readonly property string rainText: {
+        const r = weather.nextRain;
+        if (!r) return "";
+        if (r.falling) return r.kind + (r.end ? " until " + M3.timeText(r.end) : " for the rest of the day");
+        return r.kind + " from " + M3.timeText(r.time) + (r.end ? " to " + M3.timeText(r.end) : "");
+    }
+    // In the pill only shortly before it starts; once it falls, the condition icon says so.
+    readonly property bool rainSoon: cfg.showRain && !!now && !!weather.nextRain && !weather.nextRain.falling
+        && weather.nextRain.start - weather.clock <= 3 * 3600000
     function configure() { Plasmoid.internalAction("configure").trigger(); }
 
     // Material's tertiary roles, a sixth of the colour wheel on from the
@@ -45,6 +55,7 @@ PlasmoidItem {
     toolTipMainText: !hasPlace ? "Weather" : now ? deg(now.temp) + " " + weather.label(now.code, now.isDay) : cfg.place
     toolTipSubText: !hasPlace ? "Click to choose a place"
         : now ? cfg.place + (weather.daily.length ? "\nHigh " + deg(weather.daily[0].max) + ", low " + deg(weather.daily[0].min) : "")
+                + (rainText ? "\n" + rainText : "")
                 + (weather.error ? "\n" + weather.error + " (showing the last reading)" : "")
         : weather.error || "Loading…"
 
@@ -85,6 +96,24 @@ PlasmoidItem {
                 font.weight: Font.DemiBold
                 text: root.now ? root.deg(root.now.temp) : ""
             }
+            // An umbrella, and on a horizontal panel the time it's needed from.
+            MIcon {
+                visible: root.rainSoon
+                width: root.vertical ? root.slot : implicitWidth
+                height: root.vertical ? implicitHeight : root.slot
+                size: root.slot * 0.5
+                name: "umbrella"
+                color: M3.primary
+            }
+            Text {
+                visible: root.rainSoon && !root.vertical
+                height: root.slot
+                verticalAlignment: Text.AlignVCenter
+                rightPadding: 4
+                color: M3.textOnSurfaceVariant
+                font.pixelSize: Math.round(root.slot * 0.42)
+                text: root.rainSoon ? M3.timeText(weather.nextRain.time) : ""
+            }
             Text {
                 visible: !root.vertical && root.cfg.showCondition && !!root.now
                 height: root.slot
@@ -110,13 +139,13 @@ PlasmoidItem {
     fullRepresentation: Item {
         id: card
         Layout.preferredWidth: Kirigami.Units.gridUnit * 22
-        Layout.preferredHeight: Kirigami.Units.gridUnit * (root.cfg.showHourly ? 23 : 12)
+        Layout.preferredHeight: Kirigami.Units.gridUnit * (root.cfg.showHourly ? 25 : 14)
         Layout.minimumWidth: Kirigami.Units.gridUnit * 16
         // Room for the header and the days, and the two gaps around the
         // chart (or the filler in its place); the chart takes what is left and
         // draws only what fits in it.
         Layout.minimumHeight: Math.max(Kirigami.Units.gridUnit * 10,
-            pad * 2 + header.implicitHeight + days.implicitHeight + Kirigami.Units.largeSpacing * 2)
+            pad * 2 + header.implicitHeight + facts.implicitHeight + days.implicitHeight + Kirigami.Units.largeSpacing * 3)
 
         readonly property real pad: Kirigami.Units.gridUnit
         readonly property real badgeSize: Kirigami.Units.gridUnit * 4.5
@@ -235,11 +264,38 @@ PlasmoidItem {
                     Text {
                         Layout.fillWidth: true
                         visible: weather.error !== ""
-                        text: weather.error + ", showing " + Qt.formatTime(weather.updated, Locale.ShortFormat)
+                        text: weather.error + ", showing " + M3.timeText(weather.updated)
                         color: M3.error
                         font.pointSize: root.pt * 0.85
                         elide: Text.ElideRight
                     }
+                }
+            }
+
+            // Rain ahead, the sun's times and the day's highest UV index.
+            RowLayout {
+                id: facts
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.largeSpacing
+                readonly property var day: weather.daily.length ? weather.daily[0] : null
+                component Fact: Row {
+                    property string icon
+                    property string label
+                    spacing: 4
+                    MIcon { anchors.verticalCenter: parent.verticalCenter; name: parent.icon; size: root.pt * 1.5; color: M3.primary }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: parent.label; color: M3.textOnSurfaceVariant; font.pointSize: root.pt * 0.9 }
+                }
+                Fact { icon: "umbrella"; label: root.rainText || "Dry for 12 hours" }
+                Item { Layout.fillWidth: true }
+                Fact {
+                    visible: !!facts.day && !!facts.day.sunrise && !!facts.day.sunset
+                    icon: "wb_twilight"
+                    label: visible ? M3.timeText(facts.day.sunrise) + " – " + M3.timeText(facts.day.sunset) : ""
+                }
+                Fact {
+                    visible: !!facts.day && facts.day.uv >= 0
+                    icon: "light_mode"
+                    label: visible ? "UV " + Math.round(facts.day.uv) : ""
                 }
             }
 

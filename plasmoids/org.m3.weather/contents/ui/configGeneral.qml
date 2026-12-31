@@ -16,6 +16,7 @@ KCM.SimpleKCM {
     property string cfg_units
     property alias cfg_showHourly: showHourly.checked
     property alias cfg_showCondition: showCondition.checked
+    property alias cfg_showRain: showRain.checked
 
     property var results: []
     property string status: ""
@@ -85,6 +86,7 @@ KCM.SimpleKCM {
             onActivated: page.cfg_units = currentValue
         }
         QQC2.CheckBox { id: showCondition; Kirigami.FormData.label: "Panel:"; text: "Name the condition next to the temperature" }
+        QQC2.CheckBox { id: showRain; text: "Say when rain or snow is due within three hours" }
         QQC2.CheckBox { id: showHourly; Kirigami.FormData.label: "Popup:"; text: "Chart the next 24 hours" }
         QQC2.Label {
             Layout.preferredWidth: Kirigami.Units.gridUnit * 16
