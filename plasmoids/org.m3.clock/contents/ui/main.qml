@@ -126,6 +126,19 @@ PlasmoidItem {
             heldLeft = 0;
             save();
         }
+        // Towards a time of day rather than for a length, which stays as set.
+        function startUntil(time) {
+            reset();
+            clock = Date.now();
+            total = Math.max(1000, time - clock);
+            end = clock + total;
+            save();
+        }
+        readonly property string endText: {
+            if (!running) return "";
+            const at = new Date(end);
+            return Qt.formatTime(at, root.twelveHour ? "h:mm AP" : "hh:mm") + (at.getDate() !== root.now.getDate() ? " tomorrow" : "");
+        }
         function pause() { if (running) { heldLeft = Math.max(1, end - Date.now()); end = 0; save(); } }
         function add(minutes) {
             silence();
@@ -181,6 +194,16 @@ PlasmoidItem {
             countdown.clock = Date.now();
             if (countdown.clock >= countdown.end) countdown.done();
         }
+    }
+    // Do Not Disturb while it runs, if asked for. Loaded the first time it is
+    // needed and kept, so that it can end what it began.
+    Loader {
+        id: quiet
+        readonly property bool wanted: root.cfg.timerQuiet && countdown.running
+        onWantedChanged: if (wanted) active = true
+        active: false
+        source: "common/QuietHold.qml"
+        onLoaded: { item.reason = "A timer is running in the M3 clock"; item.active = Qt.binding(() => quiet.wanted); }
     }
     Lazy { id: ring; source: Qt.resolvedUrl("TimerRing.qml") }
     Lazy { id: alarm; source: Qt.resolvedUrl("TimerAlarm.qml") }
@@ -376,6 +399,7 @@ PlasmoidItem {
         readonly property bool atToday: calStore.sameDay(start, calStore.today)
 
         function go(day) {
+            details.event = null;
             const d = calStore.startOfDay(day), dir = d > start ? 1 : d < start ? -1 : 0;
             start = d;
             if (month.month.getMonth() !== d.getMonth() || month.month.getFullYear() !== d.getFullYear())
@@ -384,6 +408,7 @@ PlasmoidItem {
         }
         function pick(key) {
             if (key === root.cfg.view) return;
+            details.event = null;
             root.cfg.view = key;
             slideIn.from = 0;
             travel.restart();
@@ -392,6 +417,7 @@ PlasmoidItem {
         Connections {
             target: root
             function onExpandedChanged() {
+                details.event = null;
                 if (!root.expanded) return;
                 full.start = calStore.today;
                 month.month = calStore.today;
@@ -476,6 +502,9 @@ PlasmoidItem {
                             Layout.fillWidth: true
                             visible: root.cfg.showTimer
                             timer: countdown
+                            twelveHour: root.twelveHour
+                            quiet: root.cfg.timerQuiet
+                            onQuietToggled: root.cfg.timerQuiet = !root.cfg.timerQuiet
                         }
 
                         // World clocks.
@@ -591,6 +620,15 @@ PlasmoidItem {
                     }
                     sourceComponent: root.view.key === "schedule" ? scheduleView : timeGrid
 
+                    // A clicked event, in full.
+                    EventDetails {
+                        id: details
+                        anchors.fill: parent
+                        z: 1
+                        store: calStore
+                        twelveHour: root.twelveHour
+                    }
+
                     // Nothing enabled to read events from: say so over the empty view.
                     ColumnLayout {
                         anchors.centerIn: parent
@@ -601,11 +639,11 @@ PlasmoidItem {
                 }
                 Component {
                     id: scheduleView
-                    ScheduleView { store: calStore; start: full.start; twelveHour: root.twelveHour }
+                    ScheduleView { store: calStore; start: full.start; twelveHour: root.twelveHour; onEventClicked: event => details.event = event }
                 }
                 Component {
                     id: timeGrid
-                    TimeGrid { store: calStore; start: full.start; days: root.view.days; twelveHour: root.twelveHour }
+                    TimeGrid { store: calStore; start: full.start; days: root.view.days; twelveHour: root.twelveHour; onEventClicked: event => details.event = event }
                 }
             }
         }

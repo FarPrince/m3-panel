@@ -11,6 +11,10 @@ Rectangle {
     id: card
 
     required property var timer     // main.qml's timer state and functions
+    property bool quiet: false      // Do Not Disturb while it runs
+    property bool twelveHour: false
+    signal quietToggled()
+    readonly property bool valid: parseTime(entry.text) > 0 || parseLength(entry.text) > 0
     readonly property real pt: Kirigami.Theme.defaultFont.pointSize
     readonly property bool idle: !timer.running && !timer.paused
 
@@ -21,6 +25,28 @@ Rectangle {
     // Whether the current length is one that no preset chip stands for.
     readonly property bool custom: presets.every(m => timer.total !== m * 60000)
 
+    // Reads a time of day into the next moment it comes round (ms since epoch),
+    // or 0 if it isn't one: "at 15:30", "until 9", "3pm", "at 3:30 pm". It takes
+    // "at" or am/pm to tell it from a length, as "15:30" is minutes and seconds.
+    function parseTime(str) {
+        const m = /^(at|until|till?)?\s*(\d{1,2})(?:[:.](\d{2}))?\s*([ap])?\.?(?:m\.?)?$/.exec(str.trim().toLowerCase());
+        if (!m || !(m[1] || m[4])) return 0;
+        // A bare "m" is a length in minutes, not half of "pm".
+        if (!m[4] && /m\.?$/.test(str.trim().toLowerCase())) return 0;
+        let h = Number(m[2]);
+        const min = Number(m[3] || 0);
+        if (min > 59 || h > 23 || m[4] && (h < 1 || h > 12)) return 0;
+        if (m[4]) h = h % 12 + (m[4] === "p" ? 12 : 0);
+        const now = new Date(), at = day => new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, h, min);
+        let next = at(0) > now ? at(0) : at(1);
+        // On a 12-hour clock a bare "at 3" is whichever 3 o'clock is next.
+        if (twelveHour && !m[4] && h >= 1 && h <= 12) {
+            h = (h + 12) % 24;
+            const other = at(0) > now ? at(0) : at(1);
+            if (other < next) next = other;
+        }
+        return next.getTime();
+    }
     // Reads a length typed by hand into seconds, or 0 if it isn't one. Bare
     // numbers are minutes; "1:30" is minutes and seconds, "1:02:03" adds
     // hours; "1h 20m", "90s" and "1.5h" name their units.
@@ -41,7 +67,11 @@ Rectangle {
         secs = Math.round(secs);
         return secs >= 1 && secs <= 99 * 3600 ? secs : 0;
     }
+    // A length waits for the play button. A time starts at once, or it would be
+    // off by however long that took.
     function submitCustom() {
+        const time = parseTime(entry.text);
+        if (time > 0) { timer.startUntil(time); entering = false; return; }
         const secs = parseLength(entry.text);
         if (secs <= 0) return;
         timer.set(secs);
@@ -132,12 +162,27 @@ Rectangle {
             // No spacing: the chips' slot carries its own gap, so it folds to nothing.
             spacing: 0
 
-            Text {
+            RowLayout {
+                Layout.fillWidth: true
                 Layout.bottomMargin: Kirigami.Units.smallSpacing
-                text: "Timer"
-                color: M3.primary
-                font.pointSize: card.pt * 0.85
-                font.weight: Font.DemiBold
+                spacing: 0
+                Text {
+                    Layout.fillWidth: true
+                    text: card.timer.running ? "Ends at " + card.timer.endText : "Timer"
+                    elide: Text.ElideRight
+                    color: M3.primary
+                    font.pointSize: card.pt * 0.85
+                    font.weight: Font.DemiBold
+                }
+                // Do Not Disturb for as long as the timer runs. Kept in the
+                // settings, so it can be left on for every timer.
+                PopupButton {
+                    tone: card.quiet ? "tonal" : "plain"
+                    icon: card.quiet ? "notifications_off" : "notifications_none"
+                    size: Kirigami.Units.gridUnit * 1.4
+                    tooltip: card.quiet ? "Do Not Disturb while the timer runs" : "Notifications as usual while the timer runs"
+                    onClicked: card.quietToggled()
+                }
             }
 
             // Lengths to pick while idle, sharing one line; once started, +1 min instead.
@@ -218,7 +263,7 @@ Rectangle {
                     radius: height / 2
                     color: "transparent"
                     border.width: 1
-                    border.color: entry.text.length > 0 && card.parseLength(entry.text) <= 0 ? M3.error : M3.primary
+                    border.color: entry.text.length > 0 && !card.valid ? M3.error : M3.primary
                     TextInput {
                         id: entry
                         anchors.fill: parent
@@ -237,8 +282,9 @@ Rectangle {
                         Text {
                             anchors.fill: parent
                             verticalAlignment: Text.AlignVCenter
-                            visible: !entry.text && !entry.activeFocus
-                            text: "5, 1:30, 1h 20m"
+                            visible: !entry.text
+                            elide: Text.ElideRight
+                            text: "20, 1h 5m, at " + (card.twelveHour ? "3 pm" : "15:30")
                             color: M3.textOnSurfaceVariant
                             font: entry.font
                         }
@@ -248,8 +294,8 @@ Rectangle {
                     tone: "filled"
                     icon: "check"
                     size: Kirigami.Units.gridUnit * 1.4
-                    tooltip: "Set"
-                    enabled: card.parseLength(entry.text) > 0
+                    tooltip: card.parseTime(entry.text) > 0 ? "Start" : "Set"
+                    enabled: card.valid
                     onClicked: card.submitCustom()
                 }
                 PopupButton {

@@ -14,6 +14,7 @@ Item {
     required property date start
     property int days: 1
     property bool twelveHour: false
+    signal eventClicked(var event)
     readonly property bool compact: days > 3
     readonly property real pt: Kirigami.Theme.defaultFont.pointSize
     readonly property real hourHeight: Kirigami.Units.gridUnit * (compact ? 2.2 : 2.6)
@@ -98,6 +99,20 @@ Item {
                         radius: grid.compact ? 6 : 9
                         // Tasks are neutral chips with a tick, as in Google Calendar.
                         color: task ? M3.containerHigh : tint
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: parent.radius
+                            color: chip.task ? M3.textOnSurface : grid.store.contentOn(chip.tint)
+                            opacity: chipArea.pressed ? 0.14 : chipArea.containsMouse ? 0.08 : 0
+                            Behavior on opacity { NumberAnimation { duration: M3.durFast } }
+                        }
+                        MouseArea {
+                            id: chipArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: grid.eventClicked(chip.modelData)
+                        }
                         Text {
                             anchors { fill: parent; leftMargin: grid.compact ? 4 : 8; rightMargin: 3 }
                             verticalAlignment: Text.AlignVCenter
@@ -152,6 +167,7 @@ Item {
                     hourHeight: grid.hourHeight
                     compact: grid.compact
                     twelveHour: grid.twelveHour
+                    onEventClicked: event => grid.eventClicked(event)
                 }
             }
         }

@@ -23,6 +23,45 @@ PlasmoidItem {
     // switches it.
     Loader { id: dnd; source: "DoNotDisturb.qml" }
     readonly property bool quiet: dnd.item !== null && dnd.item.on
+    // When it ends, as text, or "" with no time set.
+    readonly property string quietUntil: {
+        if (!quiet || dnd.item.until <= 0) return "";
+        const end = new Date(dnd.item.until);
+        return M3.timeText(end) + (end.getDate() !== new Date().getDate() ? " tomorrow" : "");
+    }
+    // The same evening and morning hours as KDE's own menu.
+    readonly property int eveningHour: 20
+    readonly property int morningHour: 6
+    function at(day, hour) {
+        const d = new Date();
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate() + day, hour).getTime();
+    }
+    // On the widget's right-click menu. "Until this evening" goes once the
+    // evening is here, so the hour is read as the menu opens.
+    property int hour: new Date().getHours()
+    Connections { target: Plasmoid; function onContextualActionsAboutToShow() { root.hour = new Date().getHours(); } }
+    Plasmoid.contextualActions: [
+        PlasmaCore.Action {
+            text: "Do Not Disturb for 1 hour"; icon.name: "notifications-disabled"
+            visible: dnd.item !== null
+            onTriggered: dnd.item.quietUntil(Date.now() + 3600000)
+        },
+        PlasmaCore.Action {
+            text: "Do Not Disturb until this evening"; icon.name: "notifications-disabled"
+            visible: dnd.item !== null && root.hour < root.eveningHour
+            onTriggered: dnd.item.quietUntil(root.at(0, root.eveningHour))
+        },
+        PlasmaCore.Action {
+            text: "Do Not Disturb until tomorrow"; icon.name: "notifications-disabled"
+            visible: dnd.item !== null
+            onTriggered: dnd.item.quietUntil(root.at(1, root.morningHour))
+        },
+        PlasmaCore.Action {
+            text: "Turn off Do Not Disturb"; icon.name: "notifications"
+            visible: root.quiet
+            onTriggered: dnd.item.toggle()
+        }
+    ]
 
     // A count only, never a list: see UnreadCount.qml. A bad module costs the
     // number, not the bell.
@@ -77,10 +116,10 @@ PlasmoidItem {
                 iconColor: checked ? M3.textOnPrimary : root.quiet ? M3.textOnSurfaceVariant : M3.textOnSurface
                 checked: root.unread > 0
                 label: root.unread > 0 ? String(root.unread) : ""
-                tooltip: root.quiet ? "Do Not Disturb is on" : "Notifications"
+                tooltip: root.quiet ? "Do Not Disturb is on" + (root.quietUntil ? " until " + root.quietUntil : "") : "Notifications"
                 subText: root.hint ? "Set a shortcut for KDE's widget: right-click it in the System Tray, Configure, Keyboard Shortcuts"
                     : (root.unread > 0 ? root.unread + (root.unread === 1 ? " unread notification" : " unread notifications") : "Open the notification history")
-                    + (dnd.item ? "\nMiddle-click to turn Do Not Disturb " + (root.quiet ? "off" : "on") : "")
+                    + (dnd.item ? "\nMiddle-click to turn Do Not Disturb " + (root.quiet ? "off" : "on, right-click to set a time") : "")
                 onClicked: m => {
                     if (m.button !== Qt.MiddleButton) root.openNotifications();
                     else if (dnd.item) dnd.item.toggle();

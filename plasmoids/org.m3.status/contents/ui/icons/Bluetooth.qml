@@ -38,6 +38,8 @@ Grid {
     }
 
     IconButton {
+        inkFit: true
+        slotIcon: "bluetooth_connected"
         size: bt.size
         visible: !bt.host.cfg.bluetoothDevices || bt.connected.length === 0
         icon: !bt.adapter || !bt.adapter.powered ? "bluetooth_disabled"
@@ -56,6 +58,7 @@ Grid {
             required property var modelData
             readonly property int percent: modelData.battery ? modelData.battery.percentage : -1
             IconButton {
+                inkFit: true
                 size: bt.size
                 icon: bt.glyphFor(device.modelData.icon)
                 tooltip: device.modelData.name
