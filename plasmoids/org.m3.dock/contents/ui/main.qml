@@ -49,9 +49,10 @@ PlasmoidItem {
         filterByVirtualDesktop: false
         screenGeometry: Plasmoid.containment ? Plasmoid.containment.screenGeometry : Qt.rect(0, 0, 0, 0)
         filterByScreen: root.cfg.currentScreenOnly
-        launcherList: root.cfg.launchers
         // Pinning from the menu or reordering changes the list here; keep the
-        // saved copy in step (and don't write back an unchanged list).
+        // saved copy in step (and don't write back an unchanged list). Set by
+        // hand rather than bound to the saved copy, as each writes the other.
+        Component.onCompleted: launcherList = root.cfg.launchers
         onLauncherListChanged: {
             if (JSON.stringify(launcherList) !== JSON.stringify(root.cfg.launchers))
                 root.cfg.launchers = launcherList;
@@ -105,6 +106,7 @@ PlasmoidItem {
     Connections {
         target: root.cfg
         function onCurrentDesktopOnlyChanged() { root.queueSync(); }
+        function onLaunchersChanged() { tasks.launcherList = root.cfg.launchers; }
     }
 
     // Child rows (or -1 for the row itself) of the windows to show for a
