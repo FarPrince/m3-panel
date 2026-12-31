@@ -5,11 +5,13 @@ import QtQuick
 import org.kde.kdeconnect as KDEConnect
 import "../common"
 
-Row {
+Grid {
     id: phones
     property var host
     property real size: 28
     readonly property bool shown: devices.count > 0
+    rows: host && host.vertical ? -1 : 1
+    columns: host && host.vertical ? 1 : -1
     spacing: 0
     // Lets the Bluetooth icon skip the same phone. Tablets are left out, as
     // Bluetooth has no icon of its own for them.
