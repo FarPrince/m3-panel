@@ -54,7 +54,7 @@ PlasmoidItem {
 
     toolTipMainText: !hasPlace ? "Weather" : now ? deg(now.temp) + " " + weather.label(now.code, now.isDay) : cfg.place
     toolTipSubText: !hasPlace ? "Click to choose a place"
-        : now ? cfg.place + (weather.daily.length ? "\nHigh " + deg(weather.daily[0].max) + ", low " + deg(weather.daily[0].min) : "")
+        : now ? cfg.place + (weather.today ? "\nHigh " + deg(weather.today.max) + ", low " + deg(weather.today.min) : "")
                 + (rainText ? "\n" + rainText : "")
                 + (weather.error ? "\n" + weather.error + " (showing the last reading)" : "")
         : weather.error || "Loading…"
@@ -277,7 +277,7 @@ PlasmoidItem {
                 id: facts
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.largeSpacing
-                readonly property var day: weather.daily.length ? weather.daily[0] : null
+                readonly property var day: weather.today
                 component Fact: Row {
                     property string icon
                     property string label

@@ -81,6 +81,14 @@ QtObject {
         running: source.enabled && source.hourly.length > 0
         onTriggered: source.clock = Date.now()
     }
+    // The forecast day that is today at the place, or null once the readings
+    // are old enough that it has gone: the sun's times and the UV index of
+    // yesterday must not show after a refresh has failed overnight.
+    property real utcOffset: 0
+    readonly property var today: {
+        const day = new Date(clock + utcOffset).toISOString().slice(0, 10);
+        return daily.find(d => d.day === day) || null;
+    }
     readonly property var nextRain: {
         const hour = 3600000, enough = imperial ? 0.004 : 0.1;
         const wet = h => h.precip >= enough && h.pop >= 40;
@@ -113,12 +121,13 @@ QtObject {
                      wind: d.hourly.wind_speed_10m[i] || 0, windDir: d.hourly.wind_direction_10m[i] || 0, code: d.hourly.weather_code[i], isDay: d.hourly.is_day[i] === 1 });
         hourly = h;
         daily = d.daily.time.map((t, i) => ({
-            date: new Date(t + "T12:00:00"), code: d.daily.weather_code[i], max: d.daily.temperature_2m_max[i],
+            day: t, date: new Date(t + "T12:00:00"), code: d.daily.weather_code[i], max: d.daily.temperature_2m_max[i],
             min: d.daily.temperature_2m_min[i], pop: d.daily.precipitation_probability_max[i] || 0,
             // The place's own clock times ("2026-12-31T07:20"); none in polar day or night.
             sunrise: placeTime(d.daily.sunrise, i), sunset: placeTime(d.daily.sunset, i),
             uv: d.daily.uv_index_max && d.daily.uv_index_max[i] !== null ? d.daily.uv_index_max[i] : -1
         }));
+        utcOffset = (d.utc_offset_seconds || 0) * 1000;
         updated = new Date();
         clock = Date.now();
         error = "";
