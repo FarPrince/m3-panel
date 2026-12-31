@@ -43,6 +43,7 @@ Material 3 Expressive panel widgets (plasmoids) for KDE Plasma 6, after caelesti
   - `Qt.formatTime(d, Locale.ShortFormat)` gives the ISO form with seconds (the number is read as a `Qt.DateFormat`). Use `M3.timeText(d)`.
   - The clock keeps its running timer in its own settings (`timerState`, written at once with `Plasmoid.configuration.writeConfig()`). It is deliberately not a `cfg_` property on the settings page: Apply would write back an old copy.
   - The next event is off by default: it needs an `EventStore` outside the popup, which starts the calendar plugins at login.
+  - A calendar plugin is one object for the whole of Plasma, and every answer it gives is added to every `Calendar`'s `daysModel` whose days it covers. So one model holds several copies of an event, and QML gets no event id to tell copies from twins. `EventStore` shows an event once unless something visible differs (title, description, times, type, colour); never count copies.
   - Do Not Disturb is the notification server's `Inhibited` D-Bus property. The bell switches it by invoking the "toggle do not disturb" action of plasmashell's kglobalaccel component, which KDE's widget registers even with no keys set, unlike `activate widget <id>`.
   - `InhibitionControl.isManuallyInhibited` only changes while `org.kde.Solid.PowerManagement` is on the bus, so a stand-in needs that name too.
   - Row 0 of `Mpris2Model` is the multiplexer ("whichever is playing"), so two players make three rows; `currentIndex` is writable.
