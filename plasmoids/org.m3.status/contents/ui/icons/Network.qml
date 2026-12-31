@@ -16,6 +16,14 @@ IconButton {
     // Plasma adds "-locked" to the icon's name while a VPN (WireGuard
     // included) that NetworkManager runs is up.
     readonly property bool vpn: /-locked$/.test(breeze)
+    // What NetworkManager's connectivity check found: 2 is a login page (a
+    // hotel's Wi-Fi, say), 3 a network that leads nowhere. Read here, not from
+    // the icon's name, where a VPN's "-locked" takes the place of "-limited".
+    // Without the check (some distributions leave it out) it is never either.
+    readonly property int connectivity: status.connectivity
+    readonly property bool signIn: connectivity === 2
+    readonly property bool offline: signIn || connectivity === 3
+    readonly property string loginPage: /^https?:\/\//.test(String(status.networkCheckUrl || "")) ? String(status.networkCheckUrl) : ""
     readonly property string glyph: {
         const n = breeze;
         if (!n) return "";
@@ -38,11 +46,21 @@ IconButton {
     }
 
     icon: glyph
-    tooltip: vpn ? "Network, VPN on" : "Network"
+    tooltip: (signIn ? "Network, sign-in needed" : offline ? "Network, no internet" : "Network") + (vpn ? ", VPN on" : "")
     subText: String(status.activeConnections || "").replace(/<[^>]*>/g, "")
-    // The VPN's lock, in the corner of the icon.
+        + (signIn && loginPage ? "\nClick to open the network's sign-in page, middle-click for networks" : "")
+    // In the corner of the icon: a warning when there is no internet, or else
+    // the VPN's lock.
     MIcon {
-        visible: net.vpn
+        visible: net.offline
+        x: Math.round(net.size * 0.6)
+        y: Math.round(net.size * 0.54)
+        name: "error"
+        size: net.size * 0.4
+        color: M3.error
+    }
+    MIcon {
+        visible: net.vpn && !net.offline
         x: Math.round(net.size * 0.62)
         y: Math.round(net.size * 0.56)
         name: "lock"
@@ -56,5 +74,10 @@ IconButton {
         NumberAnimation { to: 0.4; duration: 600 }
         NumberAnimation { to: 1; duration: 600 }
     }
-    onClicked: host.openPopup("network", "kcm_networkmanagement")
+    // Any plain web page leads to the sign-in page; this is the one
+    // NetworkManager itself checks with, as KDE's own notification opens.
+    onClicked: m => {
+        if (signIn && loginPage && m.button !== Qt.MiddleButton) Qt.openUrlExternally(loginPage);
+        else host.openPopup("network", "kcm_networkmanagement");
+    }
 }

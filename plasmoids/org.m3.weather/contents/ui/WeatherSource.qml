@@ -13,7 +13,8 @@ QtObject {
     property bool enabled: true
 
     property var current: null     // { temp, feels, humidity, wind, code, isDay }
-    property var hourly: []        // next 24 h: [{ at, hour, temp, pop, precip, kind, wind, windDir, code, isDay }]
+    property var hours: []         // every hour of the 7 days: [{ day, at, hour, temp, pop, precip, kind, wind, windDir, code, isDay }]
+    property var hourly: []        // the next 24 of them
     property var daily: []         // 7 days: [{ date, code, max, min, pop, sunrise, sunset, uv }]
     property string error: ""
     property bool loading: false
@@ -113,13 +114,14 @@ QtObject {
         // A missing temperature (null) takes the hour before's, so it can't
         // stretch the chart's scale down to 0°.
         const h = [];
-        for (let i = start; i < Math.min(start + 24, d.hourly.time.length); i++)
-            h.push({ at: Date.parse(d.hourly.time[i] + ":00Z") - (d.utc_offset_seconds || 0) * 1000, hour: parseInt(d.hourly.time[i].slice(11, 13)),
+        for (let i = 0; i < d.hourly.time.length; i++)
+            h.push({ day: d.hourly.time[i].slice(0, 10), at: Date.parse(d.hourly.time[i] + ":00Z") - (d.utc_offset_seconds || 0) * 1000, hour: parseInt(d.hourly.time[i].slice(11, 13)),
                      temp: d.hourly.temperature_2m[i] ?? (h.length ? h[h.length - 1].temp : c.temperature_2m),
                      pop: d.hourly.precipitation_probability[i] || 0, precip: d.hourly.precipitation[i] || 0,
                      kind: precipKind(d.hourly.weather_code[i], (d.hourly.rain[i] || 0) + (d.hourly.showers[i] || 0), d.hourly.snowfall[i] || 0),
                      wind: d.hourly.wind_speed_10m[i] || 0, windDir: d.hourly.wind_direction_10m[i] || 0, code: d.hourly.weather_code[i], isDay: d.hourly.is_day[i] === 1 });
-        hourly = h;
+        hours = h;
+        hourly = h.slice(start, start + 24);
         daily = d.daily.time.map((t, i) => ({
             day: t, date: new Date(t + "T12:00:00"), code: d.daily.weather_code[i], max: d.daily.temperature_2m_max[i],
             min: d.daily.temperature_2m_min[i], pop: d.daily.precipitation_probability_max[i] || 0,
@@ -163,7 +165,7 @@ QtObject {
     // A changed place or unit clears the old place's numbers at once (they
     // would be wrong), then asks again; the short wait folds the latitude and
     // longitude changes of one place pick into a single request.
-    function settingsChanged() { retry.stop(); failures = 0; current = null; hourly = []; daily = []; error = ""; again.restart(); }
+    function settingsChanged() { retry.stop(); failures = 0; current = null; hours = []; hourly = []; daily = []; error = ""; again.restart(); }
     onLatitudeChanged: settingsChanged()
     onLongitudeChanged: settingsChanged()
     onImperialChanged: settingsChanged()

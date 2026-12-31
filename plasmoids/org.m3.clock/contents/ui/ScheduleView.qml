@@ -13,6 +13,7 @@ ListView {
     required property date start
     property bool twelveHour: false
     property int span: 30
+    signal eventClicked(var event)
     readonly property real pt: Kirigami.Theme.defaultFont.pointSize
     readonly property real gutter: Kirigami.Units.gridUnit * 2.8
 
@@ -141,6 +142,21 @@ ListView {
                     height: rowText.implicitHeight + Kirigami.Units.largeSpacing * 1.6
                     radius: Kirigami.Units.gridUnit * 0.75
                     color: task ? M3.container : tint
+                    // A layer in the text's own colour, as M3's state layers are.
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: parent.radius
+                        color: row.content
+                        opacity: rowArea.pressed ? 0.14 : rowArea.containsMouse ? 0.08 : 0
+                        Behavior on opacity { NumberAnimation { duration: M3.durFast } }
+                    }
+                    MouseArea {
+                        id: rowArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: view.eventClicked(row.modelData)
+                    }
 
                     MIcon {
                         id: mark

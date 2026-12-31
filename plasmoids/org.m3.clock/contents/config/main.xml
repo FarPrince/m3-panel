@@ -25,6 +25,8 @@
     <entry name="timerState" type="String"><default></default></entry>
     <!-- Ring an alarm sound when the timer ends. -->
     <entry name="timerSound" type="Bool"><default>true</default></entry>
+    <!-- Turn on Do Not Disturb while the timer runs. -->
+    <entry name="timerQuiet" type="Bool"><default>false</default></entry>
     <!-- Name the next event in the pill shortly before it starts. Off by default: it loads the
          calendars at login, rather than when the popup first opens. -->
     <entry name="showNextEvent" type="Bool"><default>false</default></entry>

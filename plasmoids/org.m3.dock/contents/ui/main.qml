@@ -208,8 +208,10 @@ PlasmoidItem {
         }
         countPins();
         rev++;
+        synced();
         if (!ready) Qt.callLater(() => root.ready = true);
     }
+    signal synced()
     function countPins() {
         let n = 0;
         while (n < order.count && order.get(n).pinned) n++;
@@ -648,7 +650,19 @@ PlasmoidItem {
             text: "Keep Below Others"; icon: "window-keep-below"
             onClicked: root.toggleWindows(TaskManager.AbstractTasksModel.IsKeepBelow, i => tasks.requestToggleKeepBelow(i))
         }
+        PlasmaExtras.MenuItem {
+            id: hideItem
+            visible: root.canHide
+            checkable: true
+            text: "Hide from Screen Sharing"; icon: "view-private"
+            onClicked: root.toggleWindows(TaskManager.AbstractTasksModel.IsExcludedFromCapture, i => tasks.requestToggleExcludeFromCapture(i))
+        }
     }
+
+    // KWin can leave a window out of screenshots, recordings and shared
+    // screens since Plasma 6.6, on Wayland only; the entry is left out elsewhere.
+    readonly property bool canHide: Qt.platform.pluginName === "wayland"
+        && typeof tasks.requestToggleExcludeFromCapture === "function"
 
     // "Move to Desktop": filled in on open, like KDE's.
     PlasmaExtras.Menu {
@@ -734,6 +748,7 @@ PlasmoidItem {
         fullItem.checked = has(A.IsFullScreen); fullItem.enabled = has(A.IsFullScreenable);
         aboveItem.checked = has(A.IsKeepAbove);
         belowItem.checked = has(A.IsKeepBelow);
+        if (canHide) hideItem.checked = has(A.IsExcludedFromCapture);
         panelItem.visible = panelConfigure() !== null;
         forceItem.visible = list.some(i => !ownWindow(i));
         if (list.length === 0 || !menu.desktopsChangeable) return;
@@ -1231,6 +1246,43 @@ PlasmoidItem {
         Layout.minimumWidth: root.vertical ? -1 : Layout.preferredWidth
         Layout.minimumHeight: root.vertical ? Layout.preferredHeight : -1
 
+        // Tells KWin where each window's icon is, so that a window minimises
+        // into it and comes back out of it; KWin plays no animation for a
+        // window it has no icon for. Sent again once things have settled after
+        // the icons, or anything they sit in on the panel, have moved.
+        function publishIcons() {
+            for (let i = 0; i < order.count; i++) {
+                const t = list.itemAtIndex(i);
+                if (!t || t.row < 0 || t.windows === 0) continue;
+                const at = t.tileItem.mapToGlobal(0, 0);
+                const rect = Qt.rect(at.x, at.y, t.tileItem.width, t.tileItem.height);
+                for (const k of t.kidList) tasks.requestPublishDelegateGeometry(root.kidIndex(t.row, k), rect, t.tileItem);
+            }
+        }
+        Timer { id: publishTimer; interval: 250; onTriggered: full.publishIcons() }
+        Connections { target: root; function onSynced() { publishTimer.restart(); } }
+        // Everything the dock sits in, up to the panel's window: another
+        // widget growing moves one of these, not the icons themselves.
+        property var holders: []
+        function findHolders() {
+            const found = [];
+            for (let i = full; i; i = i.parent) found.push(i);
+            holders = found;
+            publishTimer.restart();
+        }
+        Component.onCompleted: findHolders()
+        onParentChanged: findHolders()
+        Window.onWindowChanged: findHolders()
+        Instantiator {
+            model: full.holders
+            Connections {
+                required property var modelData
+                target: modelData
+                function onXChanged() { publishTimer.restart(); }
+                function onYChanged() { publishTimer.restart(); }
+            }
+        }
+
         Rectangle {
             id: pill
             anchors.centerIn: parent
@@ -1294,6 +1346,11 @@ PlasmoidItem {
                     required property bool pinned
                     required property string kids
                     readonly property var kidList: root.kidList(kids)
+                    readonly property alias tileItem: tile
+                    onXChanged: publishTimer.restart()
+                    onYChanged: publishTimer.restart()
+                    onWidthChanged: publishTimer.restart()
+                    onHeightChanged: publishTimer.restart()
                     // Reads the TasksModel row this entry shows. Every read goes
                     // through root.rev: a model index for the same row compares
                     // equal, so a binding on the index alone missed data changes (a

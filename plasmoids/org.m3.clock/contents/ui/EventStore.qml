@@ -89,7 +89,8 @@ Item {
         const ev = (title, s, e, color, extra) => Object.assign({ title: title, description: "", start: s, end: e, allDay: false, color: color, type: "event" }, extra || {});
         const all = [
             ev("Team standup", at(0, 9, 30), at(0, 10, 15), "#7986cb"),
-            ev("Design review", at(0, 10, 0), at(0, 11, 30), "#e67c73"),
+            ev("Design review", at(0, 10, 0), at(0, 11, 30), "#e67c73",
+               { description: "Agenda<br><ul><li>New icons</li><li>Colours &amp; spacing</li></ul>Slides: <a href=\"https://example.org/slides\">Panel design</a><br>Join at https://example.org/meet." }),
             ev("Lunch", at(0, 13, 0), at(0, 14, 0), "#33b679"),
             ev("Gym", at(0, 18, 30), at(0, 19, 45), "#f6bf26"),
             ev("Submit report", at(0, 0, 0), at(0, 0, 0), "#039be5", { allDay: true, type: "todo" }),

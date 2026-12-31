@@ -15,6 +15,7 @@ KCM.SimpleKCM {
     property string cfg_view
     property int cfg_timerSeconds
     property alias cfg_timerSound: timerSound.checked
+    property alias cfg_timerQuiet: timerQuiet.checked
     property alias cfg_showWeekNumbers: showWeekNumbers.checked
     property alias cfg_showNextEvent: showNextEvent.checked
     property alias cfg_nextEventLead: nextEventLead.value
@@ -103,6 +104,7 @@ KCM.SimpleKCM {
 
         QQC2.CheckBox { id: showTimer; Kirigami.FormData.label: "Popup:"; text: "Timer on the side rail" }
         QQC2.CheckBox { id: timerSound; text: "Ring when the timer ends" }
+        QQC2.CheckBox { id: timerQuiet; text: "Do Not Disturb while the timer runs" }
         QQC2.CheckBox { id: showWeekNumbers; text: "Week numbers in the month" }
         Repeater {
             model: pluginNames
