@@ -5,6 +5,7 @@
 // so it sizes, pads and resizes like the other widgets' popups. Everything
 // goes through KDE Connect's QML API, as its tray widget does.
 import QtQuick
+import QtQml.Models
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import QtQuick.Dialogs as QtDialogs
@@ -24,10 +25,10 @@ Item {
     readonly property bool hasBattery: !!battery && battery.hasBattery
     readonly property real pt: Kirigami.Theme.defaultFont.pointSize
 
-    KDEConnect.PluginChecker { id: ringCheck; device: panel.device; pluginName: "findmyphone" }
-    KDEConnect.PluginChecker { id: sftpCheck; device: panel.device; pluginName: "sftp" }
-    KDEConnect.PluginChecker { id: shareCheck; device: panel.device; pluginName: "share" }
-    KDEConnect.PluginChecker { id: notesCheck; device: panel.device; pluginName: "notifications" }
+    KDEConnect.PluginChecker { id: ringCheck; onDeviceChanged: pluginsChanged(); device: panel.device; pluginName: "findmyphone" }
+    KDEConnect.PluginChecker { id: sftpCheck; onDeviceChanged: pluginsChanged(); device: panel.device; pluginName: "sftp" }
+    KDEConnect.PluginChecker { id: shareCheck; onDeviceChanged: pluginsChanged(); device: panel.device; pluginName: "share" }
+    KDEConnect.PluginChecker { id: notesCheck; onDeviceChanged: pluginsChanged(); device: panel.device; pluginName: "notifications" }
 
     function ring() { KDEConnect.FindMyPhoneDbusInterfaceFactory.create(deviceId).ring(); }
     function browse() { KDEConnect.SftpDbusInterfaceFactory.create(deviceId).startBrowsing(); host.expanded = false; }
@@ -41,6 +42,9 @@ Item {
         fileMode: QtDialogs.FileDialog.OpenFiles
         onAccepted: panel.share(selectedFiles)
     }
+
+    // KDE Connect renamed isAnyDimissable (sic); read whichever this version has.
+    readonly property bool canDismissAll: !!(notes.isAnyDismissable || notes.isAnyDimissable)
 
     // Phones send text with a little HTML in it (<br/>, &quot;): turn it
     // into plain lines. Tags go first and &amp; last, so "&amp;lt;" stays
@@ -63,15 +67,27 @@ Item {
     // The first row of each message is worked out in one pass whenever the
     // list changes, so filtering stays linear however many there are.
     property var keepRows: ({})
+    // Reads each row's title, text and app through a delegate, so the roles
+    // are found by name (KRoleNames.role() answers -1 for this model, which
+    // used to hide every notification).
+    Instantiator {
+        id: scan
+        model: notes
+        delegate: QtObject {
+            required property var model
+            readonly property bool empty: !model.title && !model.notitext
+            readonly property string key: model.appName + "\u0001" + model.title + "\u0001" + model.notitext
+            onKeyChanged: refilter.restart()
+        }
+        onObjectAdded: refilter.restart()
+        onObjectRemoved: refilter.restart()
+    }
     function rebuildFirstRows() {
-        const title = KItemModels.KRoleNames.role("title"), text = KItemModels.KRoleNames.role("notitext"),
-              app = KItemModels.KRoleNames.role("appName");
         const first = {}, keep = {};
-        for (let r = 0; r < notes.rowCount(); r++) {
-            const at = notes.index(r, 0), t = notes.data(at, title), x = notes.data(at, text);
-            if (!t && !x) continue;
-            const k = notes.data(at, app) + "\u0001" + t + "\u0001" + x;
-            if (!(k in first)) { first[k] = r; keep[r] = true; }
+        for (let r = 0; r < scan.count; r++) {
+            const o = scan.objectAt(r);
+            if (!o || o.empty) continue;
+            if (!(o.key in first)) { first[o.key] = r; keep[r] = true; }
         }
         keepRows = keep;
         shown.invalidateFilter();
@@ -137,7 +153,7 @@ Item {
                 }
             }
             PopupButton {
-                visible: notes.isAnyDimissable
+                visible: panel.canDismissAll
                 icon: "clear_all"
                 size: Kirigami.Units.gridUnit * 2
                 tooltip: "Dismiss all"
