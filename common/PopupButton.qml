@@ -76,5 +76,6 @@ Item {
         anchors.fill: parent
         active: button.tooltip !== ""
         mainText: button.tooltip
+        textFormat: Text.PlainText
     }
 }

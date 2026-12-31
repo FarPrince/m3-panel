@@ -25,8 +25,9 @@ QtObject {
         notifications: "org.kde.plasma.notifications"
     })
 
-    // Prints "<plugin> <id>" for every widget inside a System Tray.
-    readonly property string listCommand: "awk 'match($0, /^\\[Containments\\]\\[[0-9]+\\]\\[Applets\\]\\[[0-9]+\\]\\[Applets\\]\\[([0-9]+)\\]$/, m) { id = m[1]; next } "
+    // Prints "<plugin> <id>" for every widget inside a System Tray. Plain POSIX
+    // awk: Debian and Ubuntu ship mawk, which has no three-argument match().
+    readonly property string listCommand: "awk '/^\\[Containments\\]\\[[0-9]+\\]\\[Applets\\]\\[[0-9]+\\]\\[Applets\\]\\[[0-9]+\\]$/ { n = split($0, part, \"[\"); id = part[n] + 0; next } "
         + "/^\\[/ { id = \"\" } id != \"\" && /^plugin=/ { print substr($0, 8), id }' "
         + "\"${XDG_CONFIG_HOME:-$HOME/.config}/plasma-org.kde.plasma.desktop-appletsrc\""
 
