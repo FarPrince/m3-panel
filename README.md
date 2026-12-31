@@ -31,8 +31,9 @@ Pinned apps first, then other running apps. Dots count windows (minimised ones i
 
 - **Previews.** Hover an app for live previews of its windows. Click one to go to it, and middle-click it or press × to close it.
 - **Click** an app to start it or bring its window forward (clicking the app you're already in does nothing). Click again to cycle through its windows, or set it to show them all in KWin's Window View. Middle-click opens a new window and scrolling cycles an app's windows.
-- **Right-click** opens a menu like KDE's task manager's: recent places and files (web pages too), the app's own actions (System Settings' pages, a browser's private window), media controls and Mute, Move to Desktop, pin or unpin, More (move, resize, minimise, maximise, fullscreen, keep above or below), configure, close and force close. Recent places need `sqlite3`.
+- **Right-click** opens a menu like KDE's task manager's: recent places and files (web pages too), the app's own actions (System Settings' pages, a browser's private window), media controls and Mute, Move to Desktop, pin or unpin, More (move, resize, minimise, maximise, fullscreen, keep above or below, hide from screen sharing), configure, close and force close. Recent places need `sqlite3`.
 - **Pinning and reordering.** Pinned apps keep their slot whether or not they're running. Drag apps to reorder them, drag another app in among the pinned ones to pin it, and drag a pinned app off the dock to unpin it. Drop an app from Kickoff to pin it, or files on an app to open them in it. Holding a drag over an app brings its window forward.
+- **Minimising.** Windows shrink into their app's icon and come back out of it, with KWin's default Squash effect.
 - **Layout.** With many apps open the icons shrink to keep the dock within a share of the screen (half by default). The gap between pinned and other apps can be turned off or resized in the settings.
 - **Meta+1…Meta+9** open the matching entry. The tenth has no keys until you give it some in System Settings → Shortcuts.
 
@@ -45,9 +46,9 @@ Pinned apps first, then other running apps. Dots count windows (minimised ones i
   <img src="docs/images/clock-popup.png" width="560" alt="The M3 Clock calendar popup with the month, a timer, world clocks and a schedule of events">
 </p>
 
-The time in bold digits in your desktop font, with an optional date and seconds, stacked on a vertical panel. Click for a calendar after the m3-widgets one: a side rail with the month (event dots, the shown days highlighted), a countdown timer and world clocks, and Schedule, Day, 3 days and Week views of your Plasma calendar events. The popup widens for the multi-day views.
+The time in bold digits in your desktop font, with an optional date and seconds, stacked on a vertical panel. Click for a calendar after the m3-widgets one: a side rail with the month (event dots, the shown days highlighted), a countdown timer and world clocks, and Schedule, Day, 3 days and Week views of your Plasma calendar events. Click an event to read its notes and open their links. The popup widens for the multi-day views.
 
-While the timer runs, the pill shows the countdown and fills as it goes. When it ends you get KDE's timer notification and an alarm sound (the settings can turn it off). The edit chip beside the preset lengths takes any other length: `5`, `1:30`, `1h 20m` or `90s`. A timer carries on after Plasma restarts.
+While the timer runs, the pill shows the countdown and fills as it goes. When it ends you get KDE's timer notification and an alarm sound (the settings can turn it off). The edit chip beside the preset lengths takes any other length: `5`, `1:30`, `1h 20m` or `90s`. It also takes a time to run until, such as `at 15:30` or `3pm`, which starts at once. The bell on the timer turns on Do Not Disturb while a timer runs. A timer carries on after Plasma restarts.
 
 The pill can also show your next event with its title and time ("in 12 min"), starting an hour before it by default. It's off at first, because it loads your calendars at login: turn it on in the settings.
 
@@ -56,7 +57,7 @@ The pill can also show your next event with its title and time ("in 12 min"), st
 <details>
 <summary><b>Status Icons, Launcher Button, Media, Notifications and Weather in detail</b></summary>
 
-**M3 Status Icons.** Caps Lock, microphone (while muted or recording), volume, Bluetooth (one icon per connected device), network (with a lock while a NetworkManager VPN is up), power profile (when it isn't Balanced), battery and KDE Connect phones (with battery level; click one for Ring, Browse, Share file and its notifications, which you can reply to where the app allows it). Volume and battery can show a percentage. Each icon appears only when it has something to say. Scroll over volume to change it, middle-click to mute, and click to open the matching Plasma applet.
+**M3 Status Icons.** Caps Lock, microphone (while muted or recording), volume, Bluetooth (one icon per connected device), network (with a lock while a NetworkManager VPN is up, and a warning while there is no internet), power profile (when it isn't Balanced), battery and KDE Connect phones (with battery level; click one for Ring, Browse, Share file and its notifications, which you can reply to where the app allows it). Volume and battery can show a percentage. Each icon appears only when it has something to say. Scroll over volume to change it, or over battery to change the screen's brightness. Middle-click volume or the microphone to mute it, and click an icon to open the matching Plasma applet. The microphone's tooltip names the apps using it. On Wi-Fi that wants you to sign in, clicking the network icon opens the sign-in page. Both network warnings need NetworkManager's connectivity check, which most distributions turn on.
 
 **M3 Launcher Button.** Click opens KDE's Application Launcher (Kickoff), as the Meta key does. Right-click has Lock Screen, Log Out, Restart and Shut Down, the last three with KDE's own confirmation. Keep Kickoff on a panel, since its popup opens at its own button. The settings can run a command instead, such as `m3-launcher toggle` for [m3-launcher](https://github.com/FarPrince/m3-launcher).
 
@@ -64,13 +65,13 @@ The pill can also show your next event with its title and time ("in 12 min"), st
 
 **M3 Keep Awake.** The same switch as "Manually block sleep" in Plasma's battery applet. Right-click to keep awake for 30 minutes, 1, 2 or 4 hours; the button shows the time left.
 
-**M3 Notifications.** A bell in the panel's pill, crossed out while Do Not Disturb is on. It fills and shows a number while notifications are unread (the setting can turn that off). Middle-click turns Do Not Disturb on or off. Click opens KDE's own Notifications widget (history, transfers, Do Not Disturb). That widget has to be in the System Tray (hidden is fine) and have a keyboard shortcut set (right-click it → Configure → Keyboard Shortcuts). Without one, the click opens System Settings' Notifications page and the tooltip says how to set it, because Plasma only registers the shortcut once it has keys.
+**M3 Notifications.** A bell in the panel's pill, crossed out while Do Not Disturb is on. It fills and shows a number while notifications are unread (the setting can turn that off). Middle-click turns Do Not Disturb on or off, and right-click turns it on for an hour, until this evening (20:00) or until tomorrow (06:00). A timed one ends early if Plasma restarts. Click opens KDE's own Notifications widget (history, transfers, Do Not Disturb). That widget has to be in the System Tray (hidden is fine) and have a keyboard shortcut set (right-click it → Configure → Keyboard Shortcuts). Without one, the click opens System Settings' Notifications page and the tooltip says how to set it, because Plasma only registers the shortcut once it has keys.
 
 <p align="center">
   <img src="docs/images/weather-popup.png" width="330" alt="The M3 Weather popup with current conditions, a 24-hour chart and the week ahead">
 </p>
 
-**M3 Weather.** Condition icon and temperature, with an umbrella and a time when rain or snow is due within three hours. Click for current conditions, when it will rain, sunrise, sunset and UV, a 24-hour chart and the week ahead. The chart shows temperature with the condition icon, chance and amount of rain, and wind speed and direction every few hours. Point at any hour to read its condition, what would fall (rain, drizzle, sleet, snow, hail, freezing rain or drizzle) and its numbers. Search for your place in its settings; there is no default place.
+**M3 Weather.** Condition icon and temperature, with an umbrella and a time when rain or snow is due within three hours. Click for current conditions, when it will rain, sunrise, sunset and UV, a 24-hour chart and the week ahead. The chart shows temperature with the condition icon, chance and amount of rain, and wind speed and direction every few hours. Click a day to see its hours, sun times and UV instead, and click it again to go back. Point at any hour to read its condition, what would fall (rain, drizzle, sleet, snow, hail, freezing rain or drizzle) and its numbers. Search for your place in its settings; there is no default place.
 
 </details>
 

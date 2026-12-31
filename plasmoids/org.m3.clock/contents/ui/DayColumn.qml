@@ -12,6 +12,7 @@ Item {
     property real hourHeight: 48
     property bool compact: false
     property bool twelveHour: false
+    signal eventClicked(var event)
     readonly property bool isToday: store.sameDay(date, store.today)
     readonly property real pt: Kirigami.Theme.defaultFont.pointSize
 
@@ -69,6 +70,20 @@ Item {
             radius: Math.min(col.compact ? 5 : 8, height / 2)
             color: tint
             clip: true
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: block.content
+                opacity: blockArea.pressed ? 0.14 : blockArea.containsMouse ? 0.08 : 0
+                Behavior on opacity { NumberAnimation { duration: M3.durFast } }
+            }
+            MouseArea {
+                id: blockArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: col.eventClicked(block.modelData.event)
+            }
 
             Column {
                 anchors { fill: parent; leftMargin: col.compact ? 4 : 8; rightMargin: 2; topMargin: block.tight ? 0 : 3 }

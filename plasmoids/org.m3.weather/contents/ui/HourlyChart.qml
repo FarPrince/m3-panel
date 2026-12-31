@@ -1,4 +1,4 @@
-// The next 24 hours: a smooth temperature curve over rain-chance bars. Every
+// The next 24 hours, or the hours of a picked day: a smooth temperature curve over rain-chance bars. Every
 // few hours (as many columns as fit) a column shows the condition icon above
 // the curve and the chance and amount of rain, the wind and the hour below it.
 // Pointing at the chart picks one hour and spells it out on the line above, so
