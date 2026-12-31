@@ -1,6 +1,6 @@
 # Build: packaging/build-rpm.sh  (the RPM lands in rpmbuild/, which git ignores)
 Name:           m3-panel
-Version:        0.6.0
+Version:        0.7.0
 Release:        1%{?dist}
 Summary:        Material 3 Expressive panel widgets for KDE Plasma
 
@@ -69,6 +69,9 @@ done
 %{_datadir}/plasma/plasmoids/org.m3.*/
 
 %changelog
+* Thu Dec 31 2026 FarPrince - 0.7.0-1
+- Dock menu actions and Places, clock timer and next event, status icon
+  badges, weather hours, Do Not Disturb on the bell
 * Thu Dec 31 2026 FarPrince - 0.6.0-1
 - Widgets now carry their own versions; this follows the newest of them
 
