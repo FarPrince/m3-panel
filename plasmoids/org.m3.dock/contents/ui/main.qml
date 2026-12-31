@@ -519,6 +519,8 @@ PlasmoidItem {
     Loader { id: appActions; source: "AppActions.qml" }
     Loader { id: players; source: "Players.qml" }
     Loader { id: audio; source: "Audio.qml" }
+    // The user's Places (Home, Downloads, drives), shown for file managers.
+    Loader { id: userPlaces; source: "Places.qml" }
 
     // The sound streams of the app in this TasksModel row.
     function streamsFor(row) {
@@ -730,8 +732,18 @@ PlasmoidItem {
         if (run) item.clicked.connect(run);
         if (into) target.addMenuItem(item); else target.addMenuItem(item, newItem);
         target.extras.push(item);
+        return item;
     }
+    // A submenu hung from a menu item made by addExtra, for the places in
+    // groups after the first (drives, remote folders).
+    Component { id: placesSub; PlasmaExtras.Menu { property var extras: [] } }
+    property var placeMenus: []
     function clearExtras() {
+        for (const m of placeMenus) {
+            for (const item of m.extras) { m.removeMenuItem(item); item.destroy(); }
+            m.destroy();
+        }
+        placeMenus = [];
         for (const m of [menu, desktopMenu]) {
             for (const item of m.extras) { m.removeMenuItem(item); item.destroy(); }
             m.extras = [];
@@ -781,6 +793,7 @@ PlasmoidItem {
     // Measures menu labels in the menu's font, to cut long recent entries.
     TextMetrics { id: labelMetrics; font: Kirigami.Theme.defaultFont }
 
+    property bool allPlaces: false     // show every place, not the first five
     function showMenu() {
         recentTimer.stop();
         recent.pending = "";              // a lookup still running is no longer wanted
@@ -810,8 +823,40 @@ PlasmoidItem {
             labelMetrics.text = web ? label.replace(/^https?:\/\/(www\.)?/, "") : label;
             return labelMetrics.elidedText;
         };
+        // A file manager lists the user's Places, as in KDE's menu, instead of
+        // what it opened recently. Past seven entries it shows five and a
+        // "more" entry that opens the menu again with all of them.
+        const placeList = recent.fileManager && userPlaces.item ? userPlaces.item.list() : [];
+        if (placeList.length > 0) {
+            const first = placeList[0].group;
+            const groups = [];
+            for (const p of placeList) if (p.group !== first && groups.indexOf(p.group) < 0) groups.push(p.group);
+            let entries = placeList.filter(p => p.group === first).map(p => ({ place: p }))
+                .concat(groups.map(g => ({ group: g, items: placeList.filter(p => p.group === g) })));
+            let more = 0;
+            if (!allPlaces && entries.length > 7) { more = entries.length - 5; entries = entries.slice(0, 5); }
+            addExtra({ section: true, text: "Places" });
+            for (const e of entries) {
+                if (e.place) {
+                    const target = e.place.url;
+                    addExtra({ text: fit(e.place.text, false), icon: e.place.icon }, () => openUrl(target));
+                    continue;
+                }
+                const head = addExtra({ text: e.group });
+                const sub = placesSub.createObject(menu, { visualParent: head.action });
+                placeMenus.push(sub);
+                for (const p of e.items) {
+                    const target = p.url;
+                    addExtra({ text: fit(p.text, false), icon: p.icon }, () => openUrl(target), sub);
+                }
+            }
+            if (more > 0)
+                addExtra({ text: more + (more === 1 ? " more Place…" : " more Places…"), icon: "view-more-symbolic" },
+                         () => { allPlaces = true; Qt.callLater(root.showMenu); });
+            addExtra({ separator: true });
+        }
         for (const [title, list] of kinds) {
-            if (list.shown.length === 0) continue;
+            if (placeList.length > 0 || list.shown.length === 0) continue;
             addExtra({ section: true, text: title });
             for (const p of list.shown) {
                 const target = p.url;
@@ -883,8 +928,9 @@ PlasmoidItem {
         property string agent
         property int runs: 0
         property string pending           // the lookup the open menu is waiting for
+        property bool fileManager: false  // the app's desktop file lists the FileManager category
 
-        function clear() { places = { shown: [], all: [] }; files = { shown: [], all: [] }; }
+        function clear() { places = { shown: [], all: [] }; files = { shown: [], all: [] }; fileManager = false; }
         function lookup(agentName) {
             clear();
             agent = agentName;
@@ -895,7 +941,11 @@ PlasmoidItem {
                 + "left join ResourceInfo i on i.targettedResource = c.targettedResource "
                 + "where c.initiatingAgent = '" + agent + "' and c.usedActivity in ('" + act + "', ':global') "
                 + "order by c.lastUpdate desc";
-            pending = "command -v sqlite3 >/dev/null && sqlite3 -init /dev/null -batch -readonly -list -noheader -separator '\t' "
+            // The first line says whether it is a file manager (its desktop file's
+            // categories); the rest is the database's answer, if there is a sqlite3.
+            const cats = "for d in \"${XDG_DATA_HOME:-$HOME/.local/share}\" $(echo \"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}\" | tr : ' '); do "
+                + "f=\"$d/applications/" + agent + ".desktop\"; [ -f \"$f\" ] && { grep -m1 '^Categories=' \"$f\" | sed 's/^/#cats:/'; break; }; done; ";
+            pending = cats + "command -v sqlite3 >/dev/null && sqlite3 -init /dev/null -batch -readonly -list -noheader -separator '\t' "
                 + "\"$HOME/.local/share/kactivitymanagerd/resources/database\" \"" + sql + "\" #" + (++runs);
             recentExec.connectSource(pending);
             return true;
@@ -907,6 +957,7 @@ PlasmoidItem {
             const seen = {};
             const p = { shown: [], all: [] }, f = { shown: [], all: [] };
             for (const line of String(out).split("\n")) {
+                if (line.startsWith("#cats:")) { fileManager = /(^|[=;])FileManager(;|$)/.test(line); continue; }
                 const parts = line.split("\t");
                 if (parts.length < 3) continue;
                 const activity = parts[0], mime = parts[1], resource = parts.slice(2).join("\t");
@@ -966,6 +1017,7 @@ PlasmoidItem {
         const appId = String(task.get(TaskManager.AbstractTasksModel.AppId) || "");
         menu.appUrl = task.url.startsWith("preferred:") && appId ? "applications:" + appId + ".desktop" : task.url;
         menu.launcher = task.launcher;
+        allPlaces = false;
         menu.canNewInstance = task.get(TaskManager.AbstractTasksModel.CanLaunchNewInstance) === true;
         menu.windows = task.windows;
         menu.visualParent = task;
